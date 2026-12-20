@@ -276,6 +276,7 @@ async function fetchProxyStatus() {
         proxyHubState = {
             ok: Boolean(data?.ok),
             proxies: Array.isArray(data?.proxies) ? data.proxies : [],
+            lanAddresses: Array.isArray(data?.lanAddresses) ? data.lanAddresses : [],
             error: data?.error || '',
         };
     } catch {
@@ -366,7 +367,12 @@ function renderProxyPopover() {
     }
 
     const runningCount = proxyHubState.proxies.filter((p) => p.running).length;
-    if (sub) sub.textContent = `BUILT-IN GATEWAYS // ${runningCount} / ${proxyHubState.proxies.length} RUNNING`;
+    if (sub) {
+        const lanHint = Array.isArray(proxyHubState.lanAddresses) && proxyHubState.lanAddresses[0]
+            ? ` · 局域网 ${proxyHubState.lanAddresses[0].address}`
+            : '';
+        sub.textContent = `BUILT-IN GATEWAYS // ${runningCount} / ${proxyHubState.proxies.length} RUNNING${lanHint}`;
+    }
 
     body.innerHTML = '';
     for (const p of proxyHubState.proxies) {
@@ -506,6 +512,15 @@ function getSelectedWeItem() {
         || weLibrary.items[0];
 }
 
+function isMobileViewport() {
+    return window.matchMedia('(max-width: 860px)').matches;
+}
+
+function isAndroidOrTouchDevice() {
+    return /Android|Mobile|HarmonyOS/i.test(navigator.userAgent || '')
+        || window.matchMedia('(pointer: coarse)').matches;
+}
+
 function applyWallpaperMedia() {
     const stage = document.getElementById('ak-full-bg');
     const imgEl = document.getElementById('ak-full-bg-img');
@@ -517,20 +532,21 @@ function applyWallpaperMedia() {
     const item = getSelectedWeItem();
 
     if (!item) {
-        // Fallback to local built-in Dusk artwork if WE unavailable
+        // Fallback to local built-in Dusk artwork if WE unavailable (use lighter vertical card on portrait phones)
         stage.dataset.media = 'image';
         if (vidEl.getAttribute('src')) {
             vidEl.pause();
             vidEl.removeAttribute('src');
             vidEl.load();
         }
-        const fallback = '/arknights-ita/pixiv/dusk_bg.webp';
+        const fallback = isMobileViewport() ? '/arknights-ita/pixiv/dusk_card.webp' : '/arknights-ita/pixiv/dusk_bg.webp';
         if (imgEl.getAttribute('src') !== fallback) imgEl.setAttribute('src', fallback);
         if (badgeEl) badgeEl.textContent = '小红车未连（点击检查）';
         return;
     }
 
-    const useVideo = item.kind === 'video' && Boolean(cfg.weVideoPlay);
+    // On mobile/Android low-spec viewports, prefer static HD frame over heavy 2.5K MP4 decode to save battery & RAM
+    const useVideo = item.kind === 'video' && Boolean(cfg.weVideoPlay) && !(isMobileViewport() && cfg.lowSpec);
     if (useVideo) {
         stage.dataset.media = 'video';
         vidEl.muted = true;
@@ -1357,11 +1373,23 @@ function ensureDesktopShell() {
         });
     }
 
-    // 7. "More" popover
+    // 7. "More" popover (includes quick mobile entries for API, Presets, Eye-care, Admire)
     if (!document.getElementById('ak-more-popover')) {
         const more = document.createElement('div');
         more.id = 'ak-more-popover';
         more.innerHTML = `
+            <button type="button" class="ak-more-item" data-more-drawer="sys-settings-button">
+                <i class="fa-solid fa-plug"></i><span>API 连接管理</span>
+            </button>
+            <button type="button" class="ak-more-item" data-more-drawer="ai-config-button">
+                <i class="fa-solid fa-sliders"></i><span>预设与采样参数</span>
+            </button>
+            <button type="button" class="ak-more-item" id="ak-more-theme-cycle">
+                <i class="fa-solid fa-circle-half-stroke"></i><span>切换护眼纸面（炭墨/青灰/宣纸）</span>
+            </button>
+            <button type="button" class="ak-more-item" id="ak-more-admire">
+                <i class="fa-solid fa-image"></i><span>一键赏图（淡出阅读面板）</span>
+            </button>
             <button type="button" class="ak-more-item" data-more-drawer="extensions-settings-button">
                 <i class="fa-solid fa-cubes"></i><span>全部扩展程序</span>
             </button>
@@ -1375,7 +1403,7 @@ function ensureDesktopShell() {
                 <i class="fa-solid fa-font"></i><span>AI 回复格式化</span>
             </button>
             <button type="button" class="ak-more-item" id="ak-more-ext-cfg">
-                <i class="fa-solid fa-sliders"></i><span>小红车与性能引擎设置</span>
+                <i class="fa-solid fa-gear"></i><span>小红车与性能引擎设置</span>
             </button>
             <button type="button" class="ak-more-item" id="ak-more-export-logs">
                 <i class="fa-solid fa-file-export"></i><span>导出错误日志 (.zip)</span>
@@ -1393,7 +1421,17 @@ function ensureDesktopShell() {
             if (btn.dataset.moreDrawer) toggleNativeDrawer(btn.dataset.moreDrawer);
             else if (btn.id === 'ak-more-ext-cfg') openExtensionPanel();
             else if (btn.id === 'ak-more-export-logs') void akExportLogs();
-            else if (btn.id === 'ak-more-toggle-orig') {
+            else if (btn.id === 'ak-more-theme-cycle') {
+                const order = ['ink-dark', 'slate-soft', 'paper-warm'];
+                const cfg = getSettings();
+                cfg.readingTheme = order[(order.indexOf(cfg.readingTheme) + 1) % order.length];
+                applyState();
+                syncControls();
+                saveSettings();
+            } else if (btn.id === 'ak-more-admire') {
+                const on = document.body.classList.toggle('ak-admire-mode');
+                document.getElementById('ak-rail-admire')?.classList.toggle('is-active', on);
+            } else if (btn.id === 'ak-more-toggle-orig') {
                 getSettings().themeEnabled = false;
                 applyState();
                 syncControls();
@@ -1453,8 +1491,43 @@ function ensureDesktopShell() {
             const vid = document.getElementById('ak-full-bg-video');
             if (!vid || !vid.getAttribute('src')) return;
             if (document.hidden) vid.pause();
-            else if (getSettings().weVideoPlay) vid.play().catch(() => {});
+            else if (getSettings().weVideoPlay && !(isMobileViewport() && getSettings().lowSpec)) {
+                vid.play().catch(() => {});
+            }
         });
+
+        // Android / mobile soft-keyboard adaptation: only hide bottom nav when visualViewport actually shrinks (real soft keyboard)
+        let baselineViewportH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        const syncMobileKeyboard = () => {
+            if (!isMobileViewport()) {
+                document.body.classList.remove('ak-keyboard-open');
+                return;
+            }
+            const vv = window.visualViewport;
+            if (!vv) {
+                document.body.classList.remove('ak-keyboard-open');
+                return;
+            }
+            if (vv.height > baselineViewportH) baselineViewportH = vv.height;
+            const shrunk = (baselineViewportH - vv.height) > 150;
+            document.body.classList.toggle('ak-keyboard-open', shrunk);
+        };
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', syncMobileKeyboard, { passive: true });
+        }
+        window.addEventListener('orientationchange', () => {
+            setTimeout(() => {
+                baselineViewportH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+                syncMobileKeyboard();
+            }, 300);
+        });
+        window.addEventListener('resize', () => {
+            if (!isMobileViewport()) baselineViewportH = window.innerHeight;
+            syncMobileKeyboard();
+            document.body.classList.toggle('ak-mobile-mode', isMobileViewport());
+        }, { passive: true });
+        document.body.classList.toggle('ak-mobile-mode', isMobileViewport());
+        document.body.classList.toggle('ak-touch-device', isAndroidOrTouchDevice());
 
         const chat = document.getElementById('chat');
         if (chat) chat.addEventListener('scroll', updateReaderProgress, { passive: true });

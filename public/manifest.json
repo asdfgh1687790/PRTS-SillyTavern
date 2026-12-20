@@ -1,40 +1,23 @@
 {
     "name": "PRTS-SillyTavern",
-    "short_name": "PRTS-SillyTavern",
+    "short_name": "PRTS-ST",
     "start_url": "/",
     "display": "standalone",
-    "theme_color": "#202124",
-    "background_color": "#202124",
+    "orientation": "any",
+    "theme_color": "#0e1014",
+    "background_color": "#0c0e12",
     "icons": [
         {
-            "src": "img/apple-icon-57x57.png",
-            "sizes": "57x57",
-            "type": "image/png"
-        },
-        {
-            "src": "img/apple-icon-72x72.png",
-            "sizes": "72x72",
-            "type": "image/png"
-        },
-        {
-            "src": "img/apple-icon-114x114.png",
-            "sizes": "114x114",
-            "type": "image/png"
-        },
-        {
-            "src": "img/apple-icon-144x144.png",
-            "sizes": "144x144",
-            "type": "image/png"
-        },
-        {
-            "src": "img/apple-icon-192x192.png",
+            "src": "arknights-ita/assets/prts-icon-192.png",
             "sizes": "192x192",
-            "type": "image/png"
+            "type": "image/png",
+            "purpose": "any maskable"
         },
         {
-            "src": "img/apple-icon-512x512.png",
+            "src": "arknights-ita/assets/prts-icon-512.png",
             "sizes": "512x512",
-            "type": "image/png"
+            "type": "image/png",
+            "purpose": "any maskable"
         }
     ]
 }

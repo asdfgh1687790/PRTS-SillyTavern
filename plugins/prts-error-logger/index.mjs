@@ -12,6 +12,7 @@ export const info = {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ST_ROOT = path.resolve(__dirname, '..', '..');
+const LOG_BASE_ROOT = process.env.PRTS_LOG_ROOT ? path.resolve(process.env.PRTS_LOG_ROOT) : ST_ROOT;
 const PREFERRED_DIR_NAME = '错误日志';
 const FALLBACK_DIR_NAME = 'cuowu-rizhi';
 const MAX_LOG_BYTES = 2 * 1024 * 1024;
@@ -41,12 +42,12 @@ function tryEnsureWritableDir(dir) {
  */
 function resolveLogDir() {
     if (cachedLogDir && fs.existsSync(cachedLogDir)) return cachedLogDir;
-    const chinese = path.join(ST_ROOT, PREFERRED_DIR_NAME);
+    const chinese = path.join(LOG_BASE_ROOT, PREFERRED_DIR_NAME);
     if (tryEnsureWritableDir(chinese)) {
         cachedLogDir = chinese;
         return cachedLogDir;
     }
-    const pinyin = path.join(ST_ROOT, FALLBACK_DIR_NAME);
+    const pinyin = path.join(LOG_BASE_ROOT, FALLBACK_DIR_NAME);
     if (tryEnsureWritableDir(pinyin)) {
         cachedLogDir = pinyin;
         return cachedLogDir;

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PrtsSillyTavern" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#0C0E12</item>
+        <item name="android:statusBarColor">#0E1014</item>
+        <item name="android:navigationBarColor">#0B0D12</item>
+        <item name="colorPrimary">#42D6A4</item>
+        <item name="colorPrimaryDark">#0E1014</item>
+        <item name="colorAccent">#42D6A4</item>
+    </style>
+</resources>

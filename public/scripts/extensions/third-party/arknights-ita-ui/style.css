@@ -1595,6 +1595,327 @@ body.ak-low-spec #send_form {
     filter: none !important;
 }
 
+/* 滚动性能与绘制隔离优化（PC 低配 + 安卓 WebView/Chrome 均受益） */
+body.ak-theme-on #ak-full-bg {
+    contain: strict;
+    transform: translateZ(0);
+}
+
+body.ak-theme-on #chat {
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+body.ak-theme-on #chat .mes {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 240px;
+}
+
+body.ak-theme-on #chat .mes.last_mes {
+    content-visibility: visible;
+}
+
+/* 触控屏 / 安卓设备：不能依赖鼠标 hover，消息操作键默认半透明可见且增大点击热区 */
+@media (hover: none), (pointer: coarse) {
+    body.ak-theme-on.ak-hover-actions #chat .mes .mes_buttons,
+    body.ak-theme-on.ak-hover-actions #chat .mes .swipe_left,
+    body.ak-theme-on.ak-hover-actions #chat .mes .swipeRightBlock {
+        opacity: 0.72 !important;
+    }
+
+    body.ak-theme-on .mes_button,
+    body.ak-theme-on .extraMesButtons > div {
+        padding: 4px 6px !important;
+        min-width: 28px;
+        min-height: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
+/* ============================================================================
+   平板与窄窗兼容（覆盖 SillyTavern 原生 mobile-styles.css 在 <=1000px 造成的塌缩）
+   ============================================================================ */
+@media screen and (max-width: 1000px) {
+    html:has(body.ak-theme-on) {
+        height: 100% !important;
+        height: 100dvh !important;
+        width: 100% !important;
+        transform: none !important;
+        overflow: hidden !important;
+    }
+
+    body.ak-theme-on {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100vw !important;
+        width: 100dvw !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        touch-action: manipulation !important;
+        transform: none !important;
+    }
+
+    body.ak-theme-on #sheld {
+        position: fixed !important;
+        top: var(--ak-header-h, 44px) !important;
+        left: var(--ak-rail-w, 62px) !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        width: auto !important;
+        max-width: none !important;
+        height: auto !important;
+        max-height: none !important;
+        min-height: 0 !important;
+    }
+
+    body.ak-theme-on .drawer-content.openDrawer,
+    body.ak-theme-on #right-nav-panel.openDrawer,
+    body.ak-theme-on #left-nav-panel.openDrawer,
+    body.ak-theme-on #WorldInfo.openDrawer {
+        top: 0 !important;
+        bottom: 0 !important;
+        left: var(--ak-rail-w, 62px) !important;
+        right: 0 !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        height: auto !important;
+        max-height: none !important;
+        border-radius: 0 !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    body.ak-theme-on #chat {
+        border: none !important;
+    }
+}
+
+/* ============================================================================
+   安卓手机端原生 App 化布局（<=860px）：
+   - 左侧 62px 栏自动转为底部 54px 导航栏（含安全区 padding）
+   - 顶部状态条精简不溢出，释放 100% 屏幕阅读宽度
+   - 弹出面板（反代/助手/小红车/排版/更多）与抽屉统一转为全宽底滑面板
+   - 弹出安卓软键盘时（body.ak-keyboard-open）自动收起底部导航栏防遮挡输入框
+   ============================================================================ */
+@media screen and (max-width: 860px) {
+    body.ak-theme-on {
+        --ak-rail-w: 0px;
+        --ak-header-h: 44px;
+        --ak-bottom-nav-h: calc(54px + env(safe-area-inset-bottom, 0px));
+    }
+
+    body.ak-theme-on.ak-keyboard-open {
+        --ak-bottom-nav-h: 0px;
+    }
+
+    /* 底部原生 6 槽导航栏（角色 / 世界书 / 反代 / 助手 / 小红车 / 更多） */
+    body.ak-theme-on #ak-left-rail {
+        top: auto !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        width: 100% !important;
+        height: var(--ak-bottom-nav-h) !important;
+        padding: 3px 4px env(safe-area-inset-bottom, 0px) !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-around !important;
+        gap: 0 !important;
+        border-right: none !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
+        background: rgba(11, 13, 18, 0.94) !important;
+        overflow: hidden !important;
+    }
+
+    body.ak-theme-on.ak-keyboard-open #ak-left-rail {
+        display: none !important;
+    }
+
+    /* 手机底栏精简：隐藏品牌块、分隔线与次要桌面快捷项（次要项可通过顶部与“更多”进入） */
+    body.ak-theme-on #ak-left-rail .ak-rail-brand,
+    body.ak-theme-on #ak-left-rail .ak-rail-divider,
+    body.ak-theme-on #ak-left-rail .ak-rail-spacer,
+    body.ak-theme-on #ak-left-rail .ak-rail-btn[data-drawer="ai-config-button"],
+    body.ak-theme-on #ak-left-rail .ak-rail-btn[data-drawer="sys-settings-button"],
+    body.ak-theme-on #ak-left-rail #ak-rail-admire,
+    body.ak-theme-on #ak-left-rail #ak-rail-theme-cycle {
+        display: none !important;
+    }
+
+    body.ak-theme-on #ak-left-rail .ak-rail-group {
+        display: contents !important;
+    }
+
+    body.ak-theme-on #ak-left-rail .ak-rail-btn {
+        flex: 1 1 0;
+        width: auto !important;
+        min-width: 0;
+        height: 46px;
+        padding: 4px 2px !important;
+        justify-content: center;
+        border-radius: 3px;
+    }
+
+    body.ak-theme-on #ak-left-rail .ak-rail-btn i {
+        font-size: 16px;
+    }
+
+    body.ak-theme-on #ak-left-rail .ak-rail-btn span {
+        font-size: 10px;
+    }
+
+    body.ak-theme-on #ak-left-rail .ak-rail-btn.is-active::before {
+        left: 18%;
+        right: 18%;
+        top: 0;
+        bottom: auto;
+        width: auto;
+        height: 2px;
+    }
+
+    body.ak-theme-on #ak-left-rail .ak-rail-badge {
+        top: 2px;
+        right: calc(50% - 18px);
+    }
+
+    /* 顶部状态条：满宽、文字防溢出、精简按钮文字为紧凑图标 */
+    body.ak-theme-on #ak-reader-bar {
+        left: 0 !important;
+        right: 0 !important;
+        top: env(safe-area-inset-top, 0px) !important;
+        padding: 0 10px !important;
+        gap: 6px !important;
+        overflow: hidden !important;
+    }
+
+    body.ak-theme-on #ak-reader-bar .ak-bar-meta,
+    body.ak-theme-on #ak-reader-bar .ak-bar-we-badge {
+        display: none !important;
+    }
+
+    body.ak-theme-on #ak-reader-bar .ak-bar-tag {
+        padding: 2px 5px;
+        font-size: 9px;
+    }
+
+    body.ak-theme-on #ak-reader-bar .ak-bar-title {
+        font-size: 13.5px;
+    }
+
+    body.ak-theme-on #ak-reader-bar .ak-bar-pill {
+        height: 30px;
+        padding: 0 8px;
+        font-size: 11.5px;
+    }
+
+    /* 主阅读舞台：占满顶栏与底栏之间全部可用空间 */
+    body.ak-theme-on #sheld {
+        top: calc(var(--ak-header-h, 44px) + env(safe-area-inset-top, 0px)) !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: var(--ak-bottom-nav-h) !important;
+        width: 100% !important;
+        height: auto !important;
+    }
+
+    body.ak-theme-on #chat {
+        padding: 10px 10px 14px !important;
+    }
+
+    body.ak-theme-on #chat .mes {
+        padding: 12px 13px 14px !important;
+        margin-bottom: 10px !important;
+    }
+
+    body.ak-theme-on #chat .mes .mesAvatarWrapper {
+        margin-right: 10px;
+    }
+
+    body.ak-theme-on #chat .mes .avatar {
+        width: 34px;
+        height: 34px;
+    }
+
+    body.ak-theme-on #chat .mes_text {
+        font-size: max(15px, calc(var(--ak-font-size, 17px) - 1px)) !important;
+        line-height: var(--ak-line-height, 1.85) !important;
+    }
+
+    /* 底部输入胶囊：全宽紧贴，适配大拇指输入 */
+    body.ak-theme-on #form_sheld {
+        padding: 4px 8px 8px !important;
+    }
+
+    body.ak-theme-on #send_form {
+        max-width: 100% !important;
+        padding: 4px 6px !important;
+    }
+
+    body.ak-theme-on #send_textarea {
+        font-size: 15px !important;
+        min-height: 38px !important;
+    }
+
+    /* 抽屉与所有弹出面板：统一全宽贴顶/贴底，不越界不重叠 */
+    body.ak-theme-on #ak-drawer-scrim {
+        left: 0 !important;
+        bottom: var(--ak-bottom-nav-h) !important;
+    }
+
+    body.ak-theme-on .drawer-content.openDrawer,
+    body.ak-theme-on #right-nav-panel.openDrawer,
+    body.ak-theme-on #left-nav-panel.openDrawer,
+    body.ak-theme-on #WorldInfo.openDrawer {
+        top: calc(var(--ak-header-h, 44px) + env(safe-area-inset-top, 0px)) !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: var(--ak-bottom-nav-h) !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        height: auto !important;
+        max-height: none !important;
+        padding: 12px 12px 24px !important;
+        border-right: none !important;
+        border-top: 2px solid var(--ak-accent) !important;
+    }
+
+    body.ak-theme-on #ak-we-popover,
+    body.ak-theme-on #ak-proxy-popover,
+    body.ak-theme-on #ak-helper-popover,
+    body.ak-theme-on #ak-more-popover {
+        left: 8px !important;
+        right: 8px !important;
+        top: auto !important;
+        bottom: calc(var(--ak-bottom-nav-h) + 8px) !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: calc(100dvh - var(--ak-header-h, 44px) - var(--ak-bottom-nav-h) - 24px) !important;
+    }
+
+    body.ak-theme-on #ak-reader-popover {
+        left: 8px !important;
+        right: 8px !important;
+        top: calc(var(--ak-header-h, 44px) + env(safe-area-inset-top, 0px) + 6px) !important;
+        width: auto !important;
+        max-height: calc(100dvh - var(--ak-header-h, 44px) - var(--ak-bottom-nav-h) - 24px) !important;
+        overflow-y: auto;
+    }
+
+    body.ak-theme-on .ak-set-grid-2,
+    body.ak-theme-on .ak-check-grid {
+        grid-template-columns: 1fr !important;
+    }
+
+    /* 移动端设置面板底部留白，防止被底栏挡住 */
+    body.ak-theme-on .ak-settings-panel {
+        padding-bottom: 18px;
+    }
+}
+
 /* ============================================================================
    可视化按键精简规则
    ============================================================================ */

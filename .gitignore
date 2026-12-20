@@ -68,6 +68,16 @@ runtime/proxies/*/data/
 runtime/proxies/*/config.json
 runtime/proxies/*/state.json
 
+# Android build generated assets & native libs (rebuilt in CI / local build)
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/.build-work/
+/android/app/src/main/jniLibs/
+/android/app/src/main/assets/
+/android/*.jks
+/android/local.properties
+
 # OS / IDE / Misc
 .DS_Store
 Thumbs.db

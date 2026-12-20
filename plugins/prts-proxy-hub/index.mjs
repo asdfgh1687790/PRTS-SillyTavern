@@ -1,6 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,10 @@ export const info = {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ST_ROOT = path.resolve(__dirname, '..', '..');
 const PROXIES_BIN_ROOT = path.join(ST_ROOT, 'runtime', 'proxies');
-const PROXIES_DATA_ROOT = path.join(ST_ROOT, 'data', 'prts-proxies');
+const DATA_ROOT_DIR = process.env.PRTS_DATA_ROOT
+    ? path.resolve(process.env.PRTS_DATA_ROOT)
+    : path.join(ST_ROOT, 'data');
+const PROXIES_DATA_ROOT = path.join(DATA_ROOT_DIR, 'prts-proxies');
 
 const PROXY_DEFS = {
     robin2api: {
@@ -23,7 +27,9 @@ const PROXY_DEFS = {
         subtitle: 'Google Gemini 多账号反代网关',
         host: '127.0.0.1',
         port: 8787,
-        exeRel: path.join('robin2api', 'robin2api.exe'),
+        exeRelWin: path.join('robin2api', 'robin2api.exe'),
+        exeRelUnix: path.join('robin2api', 'robin2api'),
+        androidSoName: 'librobin2api.so',
         adminUrl: 'http://127.0.0.1:8787',
         apiBaseUrl: 'http://127.0.0.1:8787/v1',
         defaultApiKeyHint: '启动后打开管理台登录账号并创建 vk- 密钥',
@@ -34,19 +40,61 @@ const PROXY_DEFS = {
         subtitle: 'AutoClaw / GLM 双区反代网关',
         host: '127.0.0.1',
         port: 8081,
-        exeRel: path.join('autoclaw2api', 'autoclaw2api.exe'),
+        exeRelWin: path.join('autoclaw2api', 'autoclaw2api.exe'),
+        exeRelUnix: path.join('autoclaw2api', 'autoclaw2api'),
+        androidSoName: 'libautoclaw2api.so',
         adminUrl: 'http://127.0.0.1:8081',
         apiBaseUrl: 'http://127.0.0.1:8081/v1',
         defaultApiKeyHint: '启动后打开控制台设置面板密码、导入账号并配置 API Key',
     },
 };
 
+function resolveProxyBinary(def) {
+    if (process.platform === 'win32') {
+        const p = path.join(PROXIES_BIN_ROOT, def.exeRelWin);
+        return fs.existsSync(p) ? p : null;
+    }
+    // Inside standalone Android APK, executables live in Android's nativeLibraryDir as lib*.so
+    if (process.env.PRTS_NATIVE_DIR && def.androidSoName) {
+        const nativeSo = path.join(process.env.PRTS_NATIVE_DIR, def.androidSoName);
+        if (fs.existsSync(nativeSo)) return nativeSo;
+    }
+    // On Android/Termux or Linux, support optional arm64/linux binary placed in runtime/proxies/<id>/<id>
+    for (const rel of [
+        def.exeRelUnix,
+        `${def.exeRelUnix}-android-arm64`,
+        `${def.exeRelUnix}-linux-${process.arch}`,
+    ]) {
+        const p = path.join(PROXIES_BIN_ROOT, rel);
+        if (fs.existsSync(p)) return p;
+    }
+    return null;
+}
+
+function getLanIpv4List() {
+    const out = [];
+    try {
+        const nets = os.networkInterfaces();
+        for (const [iface, addrs] of Object.entries(nets || {})) {
+            for (const a of addrs || []) {
+                if (a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')) {
+                    out.push({ iface, address: a.address });
+                }
+            }
+        }
+    } catch {
+        // ignore
+    }
+    return out;
+}
+
 const managedProcs = new Map(); // id -> { child, pid, startedAt, logBuffer: string[] }
 
 function resolveErrorLogDir() {
+    const baseRoot = process.env.PRTS_LOG_ROOT ? path.resolve(process.env.PRTS_LOG_ROOT) : ST_ROOT;
     for (const name of ['错误日志', 'cuowu-rizhi']) {
         try {
-            const dir = path.join(ST_ROOT, name);
+            const dir = path.join(baseRoot, name);
             fs.mkdirSync(dir, { recursive: true });
             fs.accessSync(dir, fs.constants.W_OK);
             return dir;
@@ -148,8 +196,8 @@ function ensureAutoclawConfig(dataDir) {
 async function getProxyStatus(id) {
     const def = PROXY_DEFS[id];
     if (!def) return null;
-    const exePath = path.join(PROXIES_BIN_ROOT, def.exeRel);
-    const installed = fs.existsSync(exePath);
+    const exePath = resolveProxyBinary(def);
+    const installed = Boolean(exePath);
     const dataDir = path.join(PROXIES_DATA_ROOT, id);
     const portUp = await checkPortOpen(def.host, def.port);
     const managed = managedProcs.get(id);
@@ -164,6 +212,7 @@ async function getProxyStatus(id) {
         adminUrl: def.adminUrl,
         apiBaseUrl: def.apiBaseUrl,
         defaultApiKeyHint: def.defaultApiKeyHint,
+        platform: process.platform,
         installed,
         running: portUp,
         managedByTavern: managedAlive,
@@ -178,9 +227,12 @@ async function startProxy(id) {
     const def = PROXY_DEFS[id];
     if (!def) throw new Error(`未知反代服务: ${id}`);
 
-    const exePath = path.join(PROXIES_BIN_ROOT, def.exeRel);
-    if (!fs.existsSync(exePath)) {
-        throw new Error(`未找到内置反代程序: ${exePath}`);
+    const exePath = resolveProxyBinary(def);
+    if (!exePath) {
+        const hint = process.platform === 'win32'
+            ? `未找到内置反代程序: runtime/proxies/${def.exeRelWin}`
+            : `当前平台 (${process.platform}/${process.arch}) 需将对应编译版 ${def.id} 放入 runtime/proxies/${def.id}/，或在电脑端运行后手机局域网直连`;
+        throw new Error(hint);
     }
 
     // Reuse if already listening (either managed by us or externally launched)
@@ -292,7 +344,13 @@ export async function init(router) {
     r.get('/status', async (req, res) => {
         try {
             const list = await Promise.all(Object.keys(PROXY_DEFS).map((id) => getProxyStatus(id)));
-            res.json({ ok: true, proxies: list });
+            res.json({
+                ok: true,
+                platform: process.platform,
+                arch: process.arch,
+                lanAddresses: getLanIpv4List(),
+                proxies: list,
+            });
         } catch (err) {
             res.status(500).json({ ok: false, error: err.message });
         }

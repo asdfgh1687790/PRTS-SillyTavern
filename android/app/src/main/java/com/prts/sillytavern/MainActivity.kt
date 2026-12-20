@@ -1,0 +1,440 @@
+package com.prts.sillytavern
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.util.Base64
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var webView: WebView
+    private lateinit var splashOverlay: LinearLayout
+    private lateinit var statusText: TextView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var retryButton: Button
+    private lateinit var errorDetailView: TextView
+
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private var loadedRunId = -1
+    private var lastBackPressMs = 0L
+
+    private val filePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cb = fileChooserCallback
+        fileChooserCallback = null
+        if (cb == null) return@registerForActivityResult
+        if (result.resultCode != RESULT_OK || result.data == null) {
+            cb.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+        val data = result.data!!
+        val clip = data.clipData
+        val uris = if (clip != null && clip.itemCount > 0) {
+            Array(clip.itemCount) { idx -> clip.getItemAt(idx).uri }
+        } else {
+            data.data?.let { arrayOf(it) }
+        }
+        cb.onReceiveValue(uris)
+    }
+
+    private val notifPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* optional notification permission on Android 13+ */ }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#0C0E12"))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+
+        webView = WebView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            setBackgroundColor(Color.parseColor("#0C0E12"))
+            visibility = View.INVISIBLE
+        }
+        configureWebView(webView)
+        root.addView(webView)
+
+        splashOverlay = buildSplashOverlay()
+        root.addView(splashOverlay)
+
+        setContentView(root)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.visibility == View.VISIBLE) {
+                    // First try closing any open PRTS drawer/popover inside the page
+                    webView.evaluateJavascript(
+                        """
+                        (function() {
+                            if (document.body.classList.contains('ak-admire-mode')) {
+                                document.body.classList.remove('ak-admire-mode');
+                                return 'closed';
+                            }
+                            var pops = document.querySelectorAll('#ak-we-popover.is-open, #ak-proxy-popover.is-open, #ak-helper-popover.is-open, #ak-reader-popover.is-open, #ak-more-popover.is-open');
+                            if (pops.length > 0) {
+                                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+                                return 'closed';
+                            }
+                            if (document.body.classList.contains('ak-drawer-open')) {
+                                document.getElementById('ak-drawer-scrim')?.click();
+                                return 'closed';
+                            }
+                            return 'none';
+                        })()
+                        """.trimIndent()
+                    ) { result ->
+                        if (result == "\"closed\"") return@evaluateJavascript
+                        val now = System.currentTimeMillis()
+                        if (now - lastBackPressMs < 1800) {
+                            moveTaskToBack(true)
+                        } else {
+                            lastBackPressMs = now
+                            Toast.makeText(this@MainActivity, "再按一次返回切到后台（服务保持运行）", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } else {
+                    moveTaskToBack(true)
+                }
+            }
+        })
+
+        observeServerState()
+        ServerService.start(this)
+    }
+
+    private fun buildSplashOverlay(): LinearLayout {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(56, 72, 56, 72)
+            setBackgroundColor(Color.parseColor("#0C0E12"))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+        }
+
+        val badge = TextView(this).apply {
+            text = "RHODES ISLAND // PRTS TERMINAL"
+            textSize = 11f
+            setTextColor(Color.parseColor("#42D6A4"))
+            letterSpacing = 0.16f
+            gravity = Gravity.CENTER
+        }
+        val title = TextView(this).apply {
+            text = "PRTS-SillyTavern"
+            textSize = 24f
+            setTextColor(Color.WHITE)
+            setPadding(0, 12, 0, 20)
+            gravity = Gravity.CENTER
+        }
+        statusText = TextView(this).apply {
+            text = "正在初始化本地酒馆环境…"
+            textSize = 14f
+            setTextColor(Color.parseColor("#B8C1D0"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 20)
+        }
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 10
+            isIndeterminate = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        errorDetailView = TextView(this).apply {
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#F5A3A3"))
+            visibility = View.GONE
+            setPadding(0, 24, 0, 16)
+        }
+        val errorScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                0f,
+            )
+            addView(errorDetailView)
+        }
+        retryButton = Button(this).apply {
+            text = "重新启动服务"
+            visibility = View.GONE
+            setBackgroundColor(Color.parseColor("#1D2632"))
+            setTextColor(Color.parseColor("#42D6A4"))
+            setOnClickListener {
+                errorDetailView.visibility = View.GONE
+                visibility = View.GONE
+                ServerService.start(this@MainActivity)
+            }
+        }
+
+        container.addView(badge)
+        container.addView(title)
+        container.addView(statusText)
+        container.addView(progressBar)
+        container.addView(errorScroll)
+        container.addView(retryButton)
+        return container
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configureWebView(wv: WebView) {
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = true
+            allowContentAccess = true
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            builtInZoomControls = false
+            displayZoomControls = false
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
+        }
+
+        wv.addJavascriptInterface(AndroidDownloadBridge(), "PrtsAndroidBridge")
+
+        wv.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                val host = uri.host ?: ""
+                // Keep localhost SillyTavern inside WebView; open local proxy admin consoles (8787/8081) or external links in system browser
+                if ((host == "127.0.0.1" || host == "localhost") && (uri.port == ServerController.DEFAULT_PORT || uri.port in 8000..8010)) {
+                    return false
+                }
+                return try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    true
+                } catch (_: Throwable) {
+                    false
+                }
+            }
+        }
+
+        wv.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?,
+            ): Boolean {
+                fileChooserCallback?.onReceiveValue(null)
+                fileChooserCallback = filePathCallback
+                val intent = try {
+                    fileChooserParams?.createIntent()
+                } catch (_: Throwable) {
+                    null
+                } ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+                return try {
+                    filePickerLauncher.launch(intent)
+                    true
+                } catch (_: Throwable) {
+                    fileChooserCallback = null
+                    false
+                }
+            }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message?,
+            ): Boolean {
+                // Handle window.open(...) for Robin2API / AutoClaw2API management consoles
+                val href = view?.hitTestResult?.extra
+                if (!href.isNullOrBlank()) {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(href))) } catch (_: Throwable) {}
+                    return false
+                }
+                val tempWebView = WebView(this@MainActivity)
+                tempWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
+                        req?.url?.let { u ->
+                            try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Throwable) {}
+                        }
+                        v?.destroy()
+                        return true
+                    }
+                }
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                transport.webView = tempWebView
+                resultMsg.sendToTarget()
+                return true
+            }
+        }
+
+        wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            if (url.startsWith("blob:")) {
+                val filename = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                    .ifBlank { "prts-export.zip" }
+                val safeName = filename.replace("'", "")
+                wv.evaluateJavascript(
+                    """
+                    (async function() {
+                        try {
+                            const r = await fetch('$url');
+                            const b = await r.blob();
+                            const fr = new FileReader();
+                            fr.onloadend = () => {
+                                const b64 = String(fr.result || '').split(',')[1] || '';
+                                window.PrtsAndroidBridge?.saveBase64File('$safeName', b64);
+                            };
+                            fr.readAsDataURL(b);
+                        } catch (e) {}
+                    })();
+                    """.trimIndent(),
+                    null,
+                )
+                return@setDownloadListener
+            }
+            try {
+                val filename = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val req = DownloadManager.Request(Uri.parse(url)).apply {
+                    setMimeType(mimeType)
+                    addRequestHeader("User-Agent", userAgent)
+                    addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) ?: "")
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+                }
+                getSystemService(DownloadManager::class.java).enqueue(req)
+                Toast.makeText(this, "开始下载：$filename", Toast.LENGTH_SHORT).show()
+            } catch (e: Throwable) {
+                Toast.makeText(this, "下载失败：${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun observeServerState() {
+        lifecycleScope.launch {
+            ServerController.state.collect { st ->
+                when (st) {
+                    is ServerController.State.Preparing -> {
+                        splashOverlay.visibility = View.VISIBLE
+                        retryButton.visibility = View.GONE
+                        errorDetailView.visibility = View.GONE
+                        statusText.text = st.message
+                        progressBar.visibility = View.VISIBLE
+                        progressBar.isIndeterminate = st.progress <= 5
+                        progressBar.progress = st.progress
+                    }
+                    ServerController.State.Starting -> {
+                        splashOverlay.visibility = View.VISIBLE
+                        retryButton.visibility = View.GONE
+                        statusText.text = "正在启动本地 PRTS-SillyTavern 引擎…"
+                        progressBar.visibility = View.VISIBLE
+                        progressBar.isIndeterminate = true
+                    }
+                    is ServerController.State.Running -> {
+                        splashOverlay.visibility = View.GONE
+                        webView.visibility = View.VISIBLE
+                        if (loadedRunId != st.runId) {
+                            loadedRunId = st.runId
+                            webView.loadUrl(st.url)
+                        }
+                    }
+                    is ServerController.State.Failed -> {
+                        splashOverlay.visibility = View.VISIBLE
+                        webView.visibility = View.INVISIBLE
+                        progressBar.visibility = View.GONE
+                        statusText.text = "启动遇到问题"
+                        errorDetailView.text = st.message
+                        errorDetailView.visibility = View.VISIBLE
+                        retryButton.visibility = View.VISIBLE
+                    }
+                    ServerController.State.Stopped -> {
+                        splashOverlay.visibility = View.VISIBLE
+                        progressBar.visibility = View.GONE
+                        statusText.text = "后台服务已停止"
+                        retryButton.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+    }
+
+    inner class AndroidDownloadBridge {
+        @JavascriptInterface
+        fun saveBase64File(filename: String, base64Data: String) {
+            try {
+                val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+                val safeName = filename.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "prts-export.bin" }
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                dir.mkdirs()
+                val outFile = File(dir, safeName)
+                FileOutputStream(outFile).use { it.write(bytes) }
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "已保存到下载目录：$safeName", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "保存失败：${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+}

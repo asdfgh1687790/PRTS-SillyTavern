@@ -458,12 +458,40 @@ export async function init(router) {
         try {
             fs.mkdirSync(CACHE_DIR, { recursive: true });
             const thumbPath = path.join(CACHE_DIR, `thumb_${id}.webp`);
-            if (!fs.existsSync(thumbPath) || fs.statSync(thumbPath).size < 256) {
+            // Guard against corrupted/blank tiny WebPs (< 1.2KB) produced from transparent-first-frame GIFs
+            if (!fs.existsSync(thumbPath) || fs.statSync(thumbPath).size < 1200) {
                 const Jimp = await getJimp();
                 const img = await Jimp.read(srcPath);
                 if (img.bitmap.width > 320) img.resize({ w: 320 });
-                const outBuf = await img.getBuffer('image/webp', { quality: 76 });
-                fs.writeFileSync(thumbPath, outBuf);
+                // Check if decoded frame is mostly empty/transparent (e.g. delta-encoded GIF first frame)
+                const data = img.bitmap.data;
+                let opaqueNonBlack = 0;
+                const step = Math.max(4, Math.floor(data.length / 4000) * 4);
+                for (let i = 0; i < data.length; i += step) {
+                    if (data[i + 3] > 20 && (data[i] > 10 || data[i + 1] > 10 || data[i + 2] > 10)) {
+                        opaqueNonBlack++;
+                    }
+                }
+                if (opaqueNonBlack < 12) {
+                    // Fallback to HD extracted image if available, else original preview
+                    const hdPath = path.join(CACHE_DIR, `${id}.webp`);
+                    if (fs.existsSync(hdPath) && fs.statSync(hdPath).size > 2048) {
+                        const hdImg = await Jimp.read(hdPath);
+                        if (hdImg.bitmap.width > 320) hdImg.resize({ w: 320 });
+                        fs.writeFileSync(thumbPath, await hdImg.getBuffer('image/webp', { quality: 76 }));
+                    } else {
+                        res.setHeader('Cache-Control', 'public, max-age=86400');
+                        return res.sendFile(srcPath);
+                    }
+                } else {
+                    const outBuf = await img.getBuffer('image/webp', { quality: 76 });
+                    if (outBuf.length >= 1200) {
+                        fs.writeFileSync(thumbPath, outBuf);
+                    } else {
+                        res.setHeader('Cache-Control', 'public, max-age=86400');
+                        return res.sendFile(srcPath);
+                    }
+                }
             }
             res.setHeader('Cache-Control', 'public, max-age=604800');
             return res.sendFile(thumbPath);
