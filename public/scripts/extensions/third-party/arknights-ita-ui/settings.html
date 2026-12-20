@@ -1,0 +1,201 @@
+<div id="ak-ita-settings" class="extension_container">
+    <div class="inline-drawer">
+        <div class="inline-drawer-toggle inline-drawer-header">
+            <b>PRTS-SillyTavern · 极致性能与阅读引擎</b>
+            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        </div>
+        <div class="inline-drawer-content ak-settings-panel">
+            <div class="ak-set-banner">
+                <div class="ak-set-badge">PRTS-SILLYTAVERN // WALLPAPER ENGINE BRIDGE v4</div>
+                <div class="ak-set-sub">PRTS-SillyTavern 定制版 · 直连小红车 4K 场景 / 原生高清 MP4 · 低配深度性能引擎</div>
+            </div>
+
+            <div class="ak-set-section">
+                <div class="ak-set-title"><span>01</span> 小红车（Wallpaper Engine）直连</div>
+                <div class="ak-preset-row">
+                    <button type="button" id="ak-we-sync-now" class="menu_button ak-btn-preset">同步桌面当前壁纸</button>
+                    <button type="button" id="ak-we-open-picker" class="menu_button ak-btn-preset">打开小红车壁纸库</button>
+                </div>
+                <div class="ak-set-grid-2">
+                    <label class="checkbox_label">
+                        <input id="ak-we-auto-sync" type="checkbox">
+                        <span>启动时自动跟随桌面小红车当前壁纸</span>
+                    </label>
+                    <label class="checkbox_label">
+                        <input id="ak-we-video-play" type="checkbox">
+                        <span>允许 MP4 动态播放（切后台自动暂停省电）</span>
+                    </label>
+                </div>
+                <div class="ak-perf-bar" id="ak-we-status">小红车连接状态：检测中...</div>
+            </div>
+
+            <div class="ak-set-section">
+                <div class="ak-set-title"><span>02</span> 低配深度性能优化引擎</div>
+                <div class="ak-perf-grid">
+                    <label class="checkbox_label">
+                        <input id="ak-low-spec" type="checkbox">
+                        <span>硬件级低配加速（0毛玻璃 / 0阴影 / 停用 jQuery 与角色卡循环帧动画）</span>
+                    </label>
+                    <label class="checkbox_label">
+                        <input id="ak-virtualize-chat" type="checkbox">
+                        <span>长对话离屏虚拟化（content-visibility: auto，百楼丝滑滚动）</span>
+                    </label>
+                    <label class="checkbox_label">
+                        <input id="ak-sync-st-perf" type="checkbox">
+                        <span>同步优化酒馆底层（快速UI、禁用阴影、动态加载上限 35 楼）</span>
+                    </label>
+                    <label class="checkbox_label">
+                        <input id="ak-hide-floaters" type="checkbox">
+                        <span>收纳第三方悬浮干扰（双马尾悬浮球 / 桌宠全部收敛进左侧「助手」）</span>
+                    </label>
+                </div>
+                <div class="ak-perf-bar" id="ak-perf-readout">性能引擎状态：待检测</div>
+                <div class="ak-preset-row">
+                    <button type="button" id="ak-sleep-native-exts" class="menu_button ak-btn-preset">一键休眠低频原生扩展（省内存）</button>
+                    <button type="button" id="ak-wake-native-exts" class="menu_button ak-btn-preset">恢复原生扩展</button>
+                    <button type="button" id="ak-open-proxy-hub" class="menu_button ak-btn-preset">打开内置反代面板</button>
+                </div>
+            </div>
+
+            <div class="ak-set-section">
+                <div class="ak-set-title"><span>03</span> 全覆盖痛馆与舒适阅读排版</div>
+                <label class="checkbox_label">
+                    <input id="ak-theme-enabled" type="checkbox">
+                    <span>启用 PRTS-SillyTavern 桌面客户端布局（关闭一键还原原版 SillyTavern）</span>
+                </label>
+
+                <div class="ak-set-grid-2">
+                    <label class="checkbox_label">
+                        <input id="ak-hover-actions" type="checkbox">
+                        <span>阅读零干扰（楼层按钮与翻页箭头悬停浮现）</span>
+                    </label>
+                    <label class="checkbox_label">
+                        <input id="ak-show-avatars" type="checkbox">
+                        <span>显示每层角色头像</span>
+                    </label>
+                    <label class="checkbox_label">
+                        <input id="ak-collapse-qr" type="checkbox">
+                        <span>收纳底部快捷脚本条至左侧「助手」钮</span>
+                    </label>
+                </div>
+
+                <div class="ak-range-row">
+                    <span>护眼纸面</span>
+                    <select id="ak-reading-theme" class="text_pole ak-select">
+                        <option value="ink-dark">深夜炭墨（暗色护眼 · 透显小红车背景）</option>
+                        <option value="slate-soft">温润青灰（柔灰护眼 · 高清对比）</option>
+                        <option value="paper-warm">宣纸暖光（浅色书页 · 日间阅读）</option>
+                    </select>
+                </div>
+
+                <div class="ak-range-row">
+                    <span>阅读字体</span>
+                    <select id="ak-reading-font" class="text_pole ak-select">
+                        <option value="system-serif">系统护眼宋体（零加载，低配首推）</option>
+                        <option value="system-sans">系统无衬线（微软雅黑 / 苹方）</option>
+                        <option value="source-serif">思源宋体 CN（按需单字重）</option>
+                    </select>
+                </div>
+
+                <div class="ak-range-row">
+                    <span>书页不透明度</span>
+                    <input id="ak-card-opacity" type="range" min="55" max="96" step="2">
+                    <span id="ak-card-opacity-val" class="ak-mono-val">82%</span>
+                </div>
+
+                <div class="ak-range-row">
+                    <span>背景压暗护眼</span>
+                    <input id="ak-bg-dim" type="range" min="0" max="65" step="2">
+                    <span id="ak-bg-dim-val" class="ak-mono-val">22%</span>
+                </div>
+
+                <div class="ak-range-row">
+                    <span>字号大小</span>
+                    <input id="ak-font-size" type="range" min="14" max="22" step="1">
+                    <span id="ak-font-size-val" class="ak-mono-val">17px</span>
+                </div>
+
+                <div class="ak-range-row">
+                    <span>行距呼吸</span>
+                    <input id="ak-line-height" type="range" min="1.55" max="2.20" step="0.05">
+                    <span id="ak-line-height-val" class="ak-mono-val">1.90</span>
+                </div>
+
+                <div class="ak-range-row">
+                    <span>书页栏宽</span>
+                    <input id="ak-reader-width" type="range" min="640" max="1060" step="20">
+                    <span id="ak-reader-width-val" class="ak-mono-val">840px</span>
+                </div>
+            </div>
+
+            <div class="ak-set-section">
+                <div class="ak-set-title"><span>04</span> 不常用按键精简开关</div>
+                <div class="ak-preset-row">
+                    <button type="button" id="ak-preset-clean" class="menu_button ak-btn-preset">推荐精简</button>
+                    <button type="button" id="ak-preset-minimal" class="menu_button ak-btn-preset">极简纯读</button>
+                    <button type="button" id="ak-preset-keep" class="menu_button ak-btn-preset">全部恢复</button>
+                </div>
+
+                <details class="ak-fold">
+                    <summary>消息右上角按钮（勾选 = 隐藏）</summary>
+                    <div class="ak-check-grid">
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="mes_translate"><span>翻译消息</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="mes_sd"><span>文生图</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="mes_narrate"><span>语音朗读</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="mes_prompt"><span>查看提示词</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="mes_hide"><span>隐藏楼层</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="mes_media"><span>媒体排版切换</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="mes_embed"><span>嵌入附件</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="mes_bookmark"><span>检查点</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="mes_branch"><span>分支</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="mes_copy"><span>复制</span></label>
+                    </div>
+                </details>
+
+                <details class="ak-fold">
+                    <summary>左下角菜单项（勾选 = 隐藏）</summary>
+                    <div class="ak-check-grid">
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="opt_an"><span>作者注释</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="opt_cfg"><span>CFG Scale</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="opt_logprobs"><span>Token 概率</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="opt_bookmark"><span>保存检查点</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="opt_group"><span>转为群聊</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="opt_close"><span>关闭聊天</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="opt_delete"><span>批量删除</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="opt_impersonate"><span>菜单·替我回复</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="opt_continue"><span>菜单·继续生成</span></label>
+                    </div>
+                </details>
+
+                <details class="ak-fold">
+                    <summary>输入框两侧与魔法棒项（勾选 = 隐藏）</summary>
+                    <div class="ak-check-grid">
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="input_wand"><span>魔法棒入口</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="input_impersonate"><span>替我回复</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="input_continue"><span>继续生成</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="input_stscript"><span>STScript 控制</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="wand_sd"><span>魔法棒·生图</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="wand_tts"><span>魔法棒·TTS</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="wand_translate"><span>魔法棒·翻译</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="wand_gallery"><span>魔法棒·图库</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="wand_caption"><span>魔法棒·图生文</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="wand_dice"><span>魔法棒·骰子</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="wand_token"><span>魔法棒·Token</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="wand_databank"><span>魔法棒·资料库</span></label>
+                        <label class="checkbox_label"><input type="checkbox" data-hide-key="wand_attach"><span>魔法棒·附加文件</span></label>
+                    </div>
+                </details>
+            </div>
+
+            <div class="ak-set-section">
+                <div class="ak-set-title"><span>05</span> 错误日志自动导出（检修）</div>
+                <p class="ak-log-hint">前端脚本报错、资源加载失败、console.error 与服务端未捕获异常均会自动写入安装目录的「错误日志」文件夹（若中文目录不可写会自动回退为 cuowu-rizhi）。可点下方按钮打包下载全部日志发给开发者检修。</p>
+                <div class="ak-perf-bar" id="ak-log-status">日志目录：检测中...</div>
+                <div class="ak-preset-row">
+                    <button type="button" id="ak-log-export" class="menu_button ak-btn-preset">导出错误日志压缩包</button>
+                    <button type="button" id="ak-log-refresh" class="menu_button ak-btn-preset">刷新状态</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

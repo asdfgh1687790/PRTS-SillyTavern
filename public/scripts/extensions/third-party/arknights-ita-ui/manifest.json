@@ -1,0 +1,11 @@
+{
+    "display_name": "PRTS-SillyTavern",
+    "loading_order": 95,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "PRTS-SillyTavern",
+    "version": "2.0.0",
+    "homePage": ""
+}

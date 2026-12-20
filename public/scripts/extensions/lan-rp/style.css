@@ -1,0 +1,15 @@
+#lan-rp-settings label:not(.checkbox_label) { display: block; margin: 0.6em 0; }
+#lan-rp-settings details { margin: 0.7em 0; padding: 0.6em; border: 1px solid var(--SmartThemeBorderColor); border-radius: 8px; }
+#lan-rp-settings summary { cursor: pointer; font-weight: 600; }
+#lan-rp-settings .lan-rp-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; }
+#lan-rp-settings .lan-rp-note { font-size: 0.9em; opacity: 0.8; line-height: 1.5; }
+#lan-rp-settings .lan-rp-player { padding: 0.6em; margin: 0.6em 0; border: 1px solid var(--SmartThemeBorderColor); border-radius: 8px; }
+#lan-rp-settings .lan-rp-member { padding: 0.5em 0; border-bottom: 1px solid var(--SmartThemeBorderColor); }
+#lan-rp-settings pre { max-height: 360px; white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; font-size: 0.85em; }
+#lan-rp-settings [hidden] { display: none !important; }
+#lan-rp-settings #lan-rp-notice { padding: 0.4em 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#lan-rp-settings #lan-rp-notice[data-error="true"] { color: #ff9f9f; }
+#lan-rp-settings #lan-rp-invites { margin-top: 1em; padding: 0.8em; border: 1px solid var(--SmartThemeBorderColor); border-radius: 8px; }
+#lan-rp-settings .lan-rp-invite { margin: 0.8em 0; }
+#lan-rp-settings .lan-rp-invite input { font-family: monospace; }
+#lan-rp-settings button:disabled { opacity: 0.5; cursor: not-allowed; }

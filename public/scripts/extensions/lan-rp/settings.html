@@ -1,0 +1,55 @@
+<div id="lan-rp-settings" class="extension_container">
+    <div class="inline-drawer">
+        <div class="inline-drawer-toggle inline-drawer-header">
+            <b>局域网多人 RP</b>
+            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        </div>
+        <div class="inline-drawer-content">
+            <p class="lan-rp-note">房主页面保持打开。玩家只进入独立房间页面，分别接收公开与个人内容。三个 AI 环节使用当前连接。</p>
+            <div id="lan-rp-notice" role="status" aria-live="polite"></div>
+            <div class="lan-rp-line">
+                <button id="lan-rp-refresh" type="button" class="menu_button">刷新连接与房间</button>
+                <label class="checkbox_label"><input id="lan-rp-auto" type="checkbox" checked><span>此页面自动处理回合</span></label>
+            </div>
+            <details>
+                <summary>玩家局域网入口</summary>
+                <label>监听地址<select id="lan-rp-address" class="text_pole" aria-label="玩家监听地址"></select></label>
+                <label>端口<input id="lan-rp-port" class="text_pole" type="number" min="1024" max="65535" value="8001"></label>
+                <button id="lan-rp-listen" type="button" class="menu_button">开启玩家入口</button>
+                <p id="lan-rp-listener" class="lan-rp-note">玩家入口尚未开启</p>
+            </details>
+            <details>
+                <summary>用当前单角色聊天创建房间</summary>
+                <p class="lan-rp-note">请先新建专用主持聊天。房主能看到全部剧情和秘密，不要把房主酒馆登录交给玩家。</p>
+                <label>房间名称<input id="lan-rp-title" class="text_pole" maxlength="120" placeholder="例如：雾港调查"></label>
+                <label>公开世界开场<textarea id="lan-rp-setting" class="text_pole" rows="3" maxlength="12000" placeholder="玩家都知道的背景与开场"></textarea></label>
+                <div id="lan-rp-player-drafts"></div>
+                <button id="lan-rp-add-player" type="button" class="menu_button">添加玩家</button>
+                <button id="lan-rp-create" type="button" class="menu_button">创建房间并生成入房凭据</button>
+            </details>
+            <label>选择房间<select id="lan-rp-rooms" class="text_pole" aria-label="选择多人房间"><option value="">尚无房间</option></select></label>
+            <section id="lan-rp-room" hidden>
+                <p id="lan-rp-room-status" role="status"></p>
+                <p id="lan-rp-chat-hint" class="lan-rp-note"></p>
+                <div class="lan-rp-line">
+                    <button id="lan-rp-start" type="button" class="menu_button">跳过未提交者并开始</button>
+                    <button id="lan-rp-retry" type="button" class="menu_button">重试失败阶段</button>
+                    <button id="lan-rp-pause" type="button" class="menu_button">暂停 / 停止</button>
+                    <button id="lan-rp-resume" type="button" class="menu_button">继续回合</button>
+                    <button id="lan-rp-sync" type="button" class="menu_button">补齐房主聊天记录</button>
+                </div>
+                <div id="lan-rp-members"></div>
+                <details>
+                    <summary>房主内部记录（含秘密）</summary>
+                    <pre id="lan-rp-host-log"></pre>
+                </details>
+            </section>
+            <section id="lan-rp-invites" hidden>
+                <b>入房凭据（仅此处显示，请发给对应玩家）</b>
+                <p class="lan-rp-note">复制各人的链接并单独发送。重新生成凭据会让旧凭据立即失效。</p>
+                <div id="lan-rp-invite-list"></div>
+                <button id="lan-rp-clear-invites" type="button" class="menu_button">隐藏并清除本页凭据</button>
+            </section>
+        </div>
+    </div>
+</div>

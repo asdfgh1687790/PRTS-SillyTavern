@@ -1,0 +1,13 @@
+{
+    "display_name": "局域网多人 RP",
+    "loading_order": 80,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "SillyTavern community",
+    "version": "1.0.0",
+    "hooks": {
+        "activate": "init"
+    }
+}

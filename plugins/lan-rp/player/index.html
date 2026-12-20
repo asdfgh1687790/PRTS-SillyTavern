@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
+    <meta name="referrer" content="no-referrer">
+    <title>局域网 RP · 玩家</title>
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./player.js"></script>
+</head>
+<body>
+    <main class="shell">
+        <header class="page-header">
+            <div><p class="eyebrow">局域网多人 RP</p><h1 id="page-title">进入房间</h1></div>
+            <button id="logout" class="secondary" type="button" hidden>退出房间</button>
+        </header>
+
+        <section id="login-panel" class="panel" aria-labelledby="login-heading">
+            <h2 id="login-heading">玩家凭据</h2>
+            <p class="muted">填写房主提供的个人凭据，或使用房主发来的邀请链接。</p>
+            <form id="login-form">
+                <label for="token">个人凭据</label>
+                <input id="token" name="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+                <button id="login-button" type="submit">进入房间</button>
+            </form>
+            <p class="muted small">凭据仅保存在本标签页的会话存储中；退出后清除。</p>
+        </section>
+
+        <div class="connection" aria-label="连接状态">
+            <p id="network-status" role="status" aria-live="polite">请输入个人凭据。</p>
+            <button id="retry" class="secondary" type="button" hidden>重试连接</button>
+        </div>
+
+        <div id="room-panel" hidden>
+            <section class="panel" aria-labelledby="round-heading">
+                <div class="section-heading"><h2 id="round-heading">房间状态</h2><span class="badge public-badge">公开</span></div>
+                <p id="round-status" role="status" aria-live="polite"></p>
+                <details open><summary>初始设定</summary><div id="setting" class="prose"></div></details>
+                <h3>成员提交状态</h3>
+                <ul id="players" class="players" aria-label="成员提交状态"></ul>
+            </section>
+
+            <section class="panel personal" aria-labelledby="self-heading">
+                <div class="section-heading"><h2 id="self-heading">我的资料与认知</h2><span class="badge private-badge">仅自己可见</span></div>
+                <p id="self-name"></p>
+                <details>
+                    <summary>展开个人资料</summary>
+                    <h3>角色</h3><div id="character" class="prose"></div>
+                    <h3>个人秘密</h3><div id="secret" class="prose"></div>
+                    <h3>已知信息</h3><div id="knowledge" class="prose"></div>
+                </details>
+            </section>
+
+            <section class="panel" aria-labelledby="history-heading">
+                <h2 id="history-heading">剧情记录</h2>
+                <div id="history"><p class="muted">等待第一轮剧情</p></div>
+            </section>
+
+            <section class="panel personal" aria-labelledby="action-heading">
+                <div class="section-heading"><h2 id="action-heading">我的行动</h2><span class="badge private-badge">私密提交</span></div>
+                <p class="muted" id="privacy-note">原始输入私密提交，由主持 AI 裁定可见性。内心与密语也属于原始输入，请以个人剧情记录中的结果为准。</p>
+                <p id="participation-status" role="status" aria-live="polite"></p>
+                <p id="submission-status" role="status" aria-live="polite"></p>
+                <form id="action-form" aria-describedby="privacy-note">
+                    <fieldset id="action-fields" disabled>
+                        <legend class="sr-only">本轮或下一轮的个人行动</legend>
+                        <label for="dialogue">对白</label>
+                        <textarea id="dialogue" name="dialogue" rows="3" placeholder="你说了什么……"></textarea>
+                        <label for="action">动作</label>
+                        <textarea id="action" name="action" rows="3" placeholder="你打算做什么……"></textarea>
+                        <label for="thought">内心</label>
+                        <textarea id="thought" name="thought" rows="3" placeholder="你的想法与意图……"></textarea>
+                        <label for="whisper-to">密语收件人</label>
+                        <select id="whisper-to" name="whisperTo"><option value="">不发送密语</option></select>
+                        <label for="whisper">密语</label>
+                        <textarea id="whisper" name="whisper" rows="3" placeholder="给所选收件人的密语……"></textarea>
+                        <button id="submit-action" type="submit">提交本轮行动</button>
+                    </fieldset>
+                </form>
+                <p id="action-feedback" role="status" aria-live="polite"></p>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

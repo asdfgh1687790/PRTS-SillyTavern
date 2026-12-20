@@ -1,0 +1,90 @@
+# ============================================================================
+# PRTS-SillyTavern .gitignore (strictly blocks personal data, secrets & caches)
+# ============================================================================
+
+# User data, API keys, chats, character cards, proxy accounts
+/data/
+data/
+secrets.json
+*.jsonl
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example
+
+# Error logs & runtime profiles
+/错误日志/
+/cuowu-rizhi/
+/.prts-app-profile/
+.prts-app-*.log
+*.log
+access.log
+content.log
+
+# Dependencies & large runtime/build artifacts
+node_modules/
+/runtime/node/
+/dist/
+/backups/
+/cache/
+/thumbnails/
+/vectors/
+/uploads/
+/certs/
+/public/arknights-ita/we-cache/
+/public/zwilling/
+/public/sarkaz/
+
+# Personal SillyTavern public data & backups
+/public/chats/
+/public/characters/
+/public/User Avatars/
+/public/backgrounds/
+/public/groups/
+/public/group chats/
+/public/worlds/
+/public/user/
+/public/themes/
+/public/OpenAI Settings/
+/public/KoboldAI Settings/
+/public/NovelAI Settings/
+/public/TextGen Settings/
+/public/instruct/
+/public/context/
+/public/movingUI/
+/public/QuickReplies/
+/public/settings.json
+/public/stats.json
+/public/css/bg_load.css
+/public/css/user.css
+/public/error/
+/public/assets/
+
+# Proxy runtime user state (keep binaries & docs in runtime/proxies/)
+runtime/proxies/*/auths/
+runtime/proxies/*/data/
+runtime/proxies/*/config.json
+runtime/proxies/*/state.json
+
+# OS / IDE / Misc
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk
+*.bak
+*.tmp
+*.swp
+.vscode/**
+!.vscode/extensions.json
+.idea/
+.windsurf/
+.zcode/
+.agents/
+.gemini/
+.mvu-workbench/
+whitelist.txt
+yarn.lock
+*.code-workspace
+test-results/
