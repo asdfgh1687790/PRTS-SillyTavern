@@ -626,7 +626,7 @@ async function pushWallpaperToDesktop(id) {
 
 function renderWePopover() {
     const pop = document.getElementById('ak-we-popover');
-    if (!pop) return;
+    if (!pop || !pop.classList.contains('is-open')) return;
     const grid = pop.querySelector('#ak-we-grid');
     const sub = pop.querySelector('#ak-we-sub');
     const akBtn = pop.querySelector('#ak-we-filter-ak');
@@ -663,7 +663,7 @@ function renderWePopover() {
         const kindLabel = item.kind === 'video' ? 'MP4 动态' : '4K 场景';
         card.innerHTML = `
             <div class="ak-we-thumb-wrap">
-                <img src="${item.previewUrl || item.posterUrl}" alt="">
+                <img decoding="async" loading="lazy" src="${item.previewUrl || item.posterUrl}" alt="">
                 <span class="ak-we-pill ${item.kind === 'video' ? 'is-video' : ''}">${kindLabel}</span>
                 ${item.isActive ? '<span class="ak-we-pill-desktop">桌面正在放</span>' : ''}
             </div>
@@ -978,9 +978,9 @@ function openWePopover() {
     const pop = document.getElementById('ak-we-popover');
     const wasOpen = pop?.classList.contains('is-open');
     closePopovers();
-    if (!wasOpen) {
+    if (!wasOpen && pop) {
+        pop.classList.add('is-open');
         renderWePopover();
-        pop?.classList.add('is-open');
         syncRailActiveStates();
     }
 }
@@ -1445,27 +1445,26 @@ function ensureDesktopShell() {
         document.addEventListener('click', (e) => {
             const el = e.target instanceof Element ? e.target : null;
             if (!el || !el.isConnected) return;
-            if (!el.closest('#ak-reader-popover, #ak-btn-typography')) {
-                document.getElementById('ak-reader-popover')?.classList.remove('is-open');
-            }
-            if (!el.closest('#ak-more-popover, #ak-rail-more')) {
-                document.getElementById('ak-more-popover')?.classList.remove('is-open');
-            }
-            if (!el.closest('#ak-helper-popover, #ak-rail-helper')) {
-                document.getElementById('ak-helper-popover')?.classList.remove('is-open');
-            }
-            if (!el.closest('#ak-we-popover, #ak-rail-we, #ak-bar-we-badge')) {
-                const wePop = document.getElementById('ak-we-popover');
-                if (wePop?.classList.contains('is-open')) {
-                    wePop.classList.remove('is-open');
-                    const grid = wePop.querySelector('#ak-we-grid');
-                    if (grid) grid.innerHTML = '';
+            let stateChanged = false;
+            const closeIfOutside = (popId, keepSel, onClose) => {
+                const pop = document.getElementById(popId);
+                if (pop && pop.classList.contains('is-open') && !el.closest(keepSel)) {
+                    pop.classList.remove('is-open');
+                    if (onClose) onClose(pop);
+                    stateChanged = true;
                 }
+            };
+            closeIfOutside('ak-reader-popover', '#ak-reader-popover, #ak-btn-typography');
+            closeIfOutside('ak-more-popover', '#ak-more-popover, #ak-rail-more');
+            closeIfOutside('ak-helper-popover', '#ak-helper-popover, #ak-rail-helper');
+            closeIfOutside('ak-proxy-popover', '#ak-proxy-popover, #ak-rail-proxy');
+            closeIfOutside('ak-we-popover', '#ak-we-popover, #ak-rail-we, #ak-bar-we-badge', (pop) => {
+                const grid = pop.querySelector('#ak-we-grid');
+                if (grid) grid.innerHTML = '';
+            });
+            if (stateChanged || el.closest('#ak-left-rail, .drawer-toggle, .custom-drawer-opener, #ak-drawer-scrim')) {
+                setTimeout(syncRailActiveStates, 80);
             }
-            if (!el.closest('#ak-proxy-popover, #ak-rail-proxy')) {
-                document.getElementById('ak-proxy-popover')?.classList.remove('is-open');
-            }
-            setTimeout(syncRailActiveStates, 80);
         });
 
         document.addEventListener('keydown', (e) => {

@@ -24,12 +24,12 @@
 ## 快速开始
 
 ### 方式一：安卓独立软件（APK 直接安装，免 Termux）
-1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 `PRTS-SillyTavern-v2.2.0-android-arm64.apk` 安装到手机；
+1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 `PRTS-SillyTavern-v2.2.1-android-arm64.apk` 安装到手机；
 2. 首次打开自动解压核心环境（约 20–40 秒），完成后直接进入手机端底部导航界面；
 3. 点底栏 **「反代」** 可直接在手机本机启停内置的 Robin2API / AutoClaw2API，点 **「连接」** 即可开聊。
 
 ### 方式二：Windows 电脑完整便携包（免装 Node）
-1. 在 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 `PRTS-SillyTavern-v2.2.0.zip` 并解压到任意无空格路径；
+1. 在 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 `PRTS-SillyTavern-v2.2.1.zip` 并解压到任意无空格路径；
 2. 直接双击 **`启动PRTS-SillyTavern.bat`** 即可启动（已内置 Node v24 便携运行时 + 全部依赖 + 内置反代）；
 3. 局域网手机访问请双击 **`手机局域网连接PRTS.bat`**。
 

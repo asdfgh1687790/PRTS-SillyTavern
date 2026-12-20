@@ -1575,24 +1575,56 @@ body.ak-theme-on ::-webkit-scrollbar-thumb:hover {
 }
 
 /* ============================================================================
-   硬核低配性能杀手级规则
+   硬核低配性能杀手级规则（精准命中容器与动画元素，避免全局 * 通配符拖慢万级 DOM 重排）
    ============================================================================ */
-body.ak-low-spec *,
-body.ak-low-spec *::before,
-body.ak-low-spec *::after {
+body.ak-low-spec {
+    text-shadow: none !important;
+    --animation-duration: 0ms !important;
+    --animation-duration-2x: 0ms !important;
+    --animation-duration-3x: 0ms !important;
+}
+
+body.ak-low-spec #top-bar,
+body.ak-low-spec #sheld,
+body.ak-low-spec #chat,
+body.ak-low-spec #form_sheld,
+body.ak-low-spec #send_form,
+body.ak-low-spec .drawer-content,
+body.ak-low-spec .popup,
+body.ak-low-spec #dialogue_popup,
+body.ak-low-spec #character_popup,
+body.ak-low-spec #options .options-content,
+body.ak-low-spec #extensionsMenu.options-content,
+body.ak-low-spec .menu_button,
+body.ak-low-spec .mes_button,
+body.ak-low-spec .drawer-icon,
+body.ak-low-spec .inline-drawer-content,
+body.ak-low-spec #chat .mes {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     animation: none !important;
     transition: none !important;
+    box-shadow: none !important;
+    filter: none !important;
     text-shadow: none !important;
 }
 
-body.ak-low-spec #chat .mes,
-body.ak-low-spec #chat .mes *,
-body.ak-low-spec .drawer-content,
-body.ak-low-spec #send_form {
+/* 精准灭活角色卡正文内嵌的无限循环霓虹帧动画，不影响隐藏抽屉内的万级节点样式计算 */
+body.ak-low-spec #chat .mes div,
+body.ak-low-spec #chat .mes span,
+body.ak-low-spec #chat .mes p,
+body.ak-low-spec #chat .mes section,
+body.ak-low-spec #chat .mes article,
+body.ak-low-spec #chat .mes::before,
+body.ak-low-spec #chat .mes::after,
+body.ak-low-spec #chat .mes div::before,
+body.ak-low-spec #chat .mes div::after {
+    animation: none !important;
+    transition: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     box-shadow: none !important;
-    filter: none !important;
+    text-shadow: none !important;
 }
 
 /* 滚动性能与绘制隔离优化（PC 低配 + 安卓 WebView/Chrome 均受益） */

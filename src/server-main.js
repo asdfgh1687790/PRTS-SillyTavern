@@ -239,7 +239,16 @@ app.get('/login', loginPageMiddleware);
 const webpackMiddleware = getWebpackServeMiddleware();
 app.use(webpackMiddleware);
 app.use(userCssMiddleware);
-app.use(express.static(path.join(serverDirectory, 'public'), {}));
+app.use(express.static(path.join(serverDirectory, 'public'), {
+    setHeaders: (res, filePath) => {
+        const norm = filePath.replace(/\\/g, '/');
+        if (/\/public\/(lib|webfonts|img|arknights-ita\/assets|arknights-ita\/pixiv)\//.test(norm)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+        } else if (/\/public\/(css|locales)\//.test(norm)) {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+        }
+    },
+}));
 
 // Public API
 app.use('/api/users', usersPublicRouter);

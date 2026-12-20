@@ -146,7 +146,7 @@ async function main() {
     } else {
         log('Starting SillyTavern backend silently...');
         const logFd = fs.openSync(SERVER_LOG, 'w');
-        serverProc = spawn(process.execPath, [path.join(ST_DIR, 'server.js'), '--browserLaunchEnabled=false'], {
+        serverProc = spawn(process.execPath, ['--max-old-space-size=768', path.join(ST_DIR, 'server.js'), '--browserLaunchEnabled=false'], {
             cwd: ST_DIR,
             stdio: ['ignore', logFd, logFd],
             windowsHide: true,
@@ -181,7 +181,9 @@ async function main() {
         '--disable-background-networking',
         '--disable-sync',
         '--disable-translate',
-        '--disable-features=msEdgeSidebarV2,Translate',
+        '--disable-component-update',
+        '--disable-domain-reliability',
+        '--disable-features=msEdgeSidebarV2,Translate,MediaRouter,OptimizationHints',
         '--class=PRTS-SillyTavern',
     ];
 

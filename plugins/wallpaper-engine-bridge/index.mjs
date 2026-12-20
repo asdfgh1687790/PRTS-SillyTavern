@@ -178,7 +178,7 @@ function scanWorkshop(workshopDir, activeId) {
             isActive: id === activeId,
             videoFile: videoFile || null,
             hasPkg: Boolean(pkgFile),
-            previewUrl: previewFile ? `/api/plugins/wallpaper-engine-bridge/preview/${id}` : null,
+            previewUrl: previewFile ? `/api/plugins/wallpaper-engine-bridge/preview/${id}?v=2` : null,
             mediaUrl: kind === 'video'
                 ? `/api/plugins/wallpaper-engine-bridge/video/${id}`
                 : `/api/plugins/wallpaper-engine-bridge/hd/${id}`,
@@ -351,10 +351,11 @@ async function ensureHdImage(workshopDir, id) {
                 }
 
                 // Multi-layer composite (e.g., 4K Dusk Bridge) or single main layer
+                // Cap at 1920px wide (crisp 1080p HD while cutting GPU decoded texture RAM in half vs 2560x1440)
                 if (imgLayers.length >= 2 && scene?.general?.orthogonalprojection) {
                     const orthoW = scene.general.orthogonalprojection.width || 1920;
                     const orthoH = scene.general.orthogonalprojection.height || 1080;
-                    const targetW = Math.min(2560, Math.max(1920, orthoW > 2560 ? 2560 : orthoW));
+                    const targetW = Math.min(1920, orthoW);
                     const targetH = Math.round(targetW * (orthoH / orthoW));
                     const scaleRatio = targetW / orthoW;
                     const canvas = new Jimp({ width: targetW, height: targetH, color: 0x0d0f13ff });
@@ -373,7 +374,7 @@ async function ensureHdImage(workshopDir, id) {
                             // skip bad layer
                         }
                     }
-                    const outBuf = await canvas.getBuffer('image/webp', { quality: 92 });
+                    const outBuf = await canvas.getBuffer('image/webp', { quality: 88 });
                     fs.writeFileSync(cachedWebp, outBuf);
                     return cachedWebp;
                 }
@@ -392,10 +393,10 @@ async function ensureHdImage(workshopDir, id) {
                 }
                 if (best) {
                     const img = await Jimp.fromBuffer(best.extracted.buf);
-                    if (img.bitmap.width > 2560) {
-                        img.resize({ w: 2560 });
+                    if (img.bitmap.width > 1920) {
+                        img.resize({ w: 1920 });
                     }
-                    const outBuf = await img.getBuffer('image/webp', { quality: 92 });
+                    const outBuf = await img.getBuffer('image/webp', { quality: 88 });
                     fs.writeFileSync(cachedWebp, outBuf);
                     return cachedWebp;
                 }
