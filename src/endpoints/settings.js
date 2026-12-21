@@ -45,17 +45,38 @@ function triggerAutoSave(handle) {
     }
 }
 
+const dirReadCache = new Map();
+
+function getDirectoryFingerprint(directoryPath, fileExtension) {
+    const files = fs
+        .readdirSync(directoryPath)
+        .filter(x => path.parse(x).ext == fileExtension)
+        .sort();
+    const parts = [];
+    for (const f of files) {
+        try {
+            const st = fs.statSync(path.join(directoryPath, f));
+            parts.push(`${f}:${st.size}:${Math.trunc(st.mtimeMs)}`);
+        } catch {
+            // skip vanished file
+        }
+    }
+    return { files, fingerprint: parts.join('|') };
+}
+
 /**
- * Reads and parses files from a directory.
+ * Reads and parses files from a directory with mtime-validated in-memory caching.
  * @param {string} directoryPath Path to the directory
  * @param {string} fileExtension File extension
  * @returns {Array} Parsed files
  */
 function readAndParseFromDirectory(directoryPath, fileExtension = '.json') {
-    const files = fs
-        .readdirSync(directoryPath)
-        .filter(x => path.parse(x).ext == fileExtension)
-        .sort();
+    const cacheKey = `parse|${directoryPath}|${fileExtension}`;
+    const { files, fingerprint } = getDirectoryFingerprint(directoryPath, fileExtension);
+    const cached = dirReadCache.get(cacheKey);
+    if (cached && cached.fingerprint === fingerprint) {
+        return cached.value;
+    }
 
     const parsedFiles = [];
 
@@ -68,6 +89,8 @@ function readAndParseFromDirectory(directoryPath, fileExtension = '.json') {
         }
     });
 
+    if (dirReadCache.size > 64) dirReadCache.clear();
+    dirReadCache.set(cacheKey, { fingerprint, value: parsedFiles });
     return parsedFiles;
 }
 
@@ -96,7 +119,14 @@ function readPresetsFromDirectory(directoryPath, options = {}) {
         fileExtension = '.json',
     } = options;
 
-    const files = fs.readdirSync(directoryPath).sort(sortFunction).filter(x => path.parse(x).ext == fileExtension);
+    const cacheKey = `preset|${directoryPath}|${fileExtension}|${removeFileExtension ? 1 : 0}`;
+    const { files: rawFiles, fingerprint } = getDirectoryFingerprint(directoryPath, fileExtension);
+    const cached = dirReadCache.get(cacheKey);
+    if (cached && cached.fingerprint === fingerprint) {
+        return cached.value;
+    }
+
+    const files = sortFunction ? [...rawFiles].sort(sortFunction) : rawFiles;
     const fileContents = [];
     const fileNames = [];
 
@@ -112,7 +142,10 @@ function readPresetsFromDirectory(directoryPath, options = {}) {
         }
     });
 
-    return { fileContents, fileNames };
+    const result = { fileContents, fileNames };
+    if (dirReadCache.size > 64) dirReadCache.clear();
+    dirReadCache.set(cacheKey, { fingerprint, value: result });
+    return result;
 }
 
 async function backupSettings() {

@@ -181,8 +181,8 @@ function scanWorkshop(workshopDir, activeId) {
             previewUrl: previewFile ? `/api/plugins/wallpaper-engine-bridge/preview/${id}?v=2` : null,
             mediaUrl: kind === 'video'
                 ? `/api/plugins/wallpaper-engine-bridge/video/${id}`
-                : `/api/plugins/wallpaper-engine-bridge/hd/${id}`,
-            posterUrl: `/api/plugins/wallpaper-engine-bridge/hd/${id}`,
+                : `/api/plugins/wallpaper-engine-bridge/hd/${id}?v=1080`,
+            posterUrl: `/api/plugins/wallpaper-engine-bridge/hd/${id}?v=1080`,
         });
     }
 

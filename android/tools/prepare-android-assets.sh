@@ -100,11 +100,19 @@ done
 rm -rf "$STAGE/public/zwilling" "$STAGE/public/sarkaz" "$STAGE/public/arknights-ita/we-cache"
 find "$STAGE" -name "*.map" -delete
 
-# Install clean production dependencies
+# Install clean production dependencies & pre-bake lib.js so Android first-boot skips Webpack compile completely
 (
     cd "$STAGE"
     export NODE_ENV=production
     npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
+    node -e "import('./src/middleware/webpack-serve.js').then(async ({ default: mk }) => { const mw = mk(); await mw.runWebpackCompiler({ forceDist: true }); })" || true
+    # Copy prebuilt lib.js to flat dist/_webpack/lib.js for fast seeding regardless of git revision
+    PREBUILT_LIB="$(find "$STAGE/dist/_webpack" -type f -name 'lib.js' | head -n 1 || true)"
+    if [ -n "$PREBUILT_LIB" ] && [ -f "$PREBUILT_LIB" ]; then
+        cp "$PREBUILT_LIB" "$STAGE/dist/_webpack/lib.js"
+        find "$STAGE/dist/_webpack" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
+        echo "  -> pre-baked dist/_webpack/lib.js ($(du -h "$STAGE/dist/_webpack/lib.js" | cut -f1))"
+    fi
 )
 
 # Remove unnecessary .map and test/docs files inside node_modules to keep APK slim & fast to extract
@@ -116,7 +124,7 @@ find "$STAGE/node_modules" -type f \( -name "*.map" -o -name "*.md" -o -name "*.
 )
 
 BUNDLE_VER="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)"
-echo "v2.2.1-${BUNDLE_VER}" > "$ASSETS_DIR/st-bundle.version"
+echo "v2.2.2-${BUNDLE_VER}" > "$ASSETS_DIR/st-bundle.version"
 
 echo "== Summary =="
 ls -lh "$JNI_DIR"

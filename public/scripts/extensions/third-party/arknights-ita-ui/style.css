@@ -1214,9 +1214,15 @@ body.ak-theme-on #chat .mes {
     contain: layout style;
 }
 
-body.ak-theme-on.ak-virtualize-chat #chat .mes:not(.last_mes) {
+/* 仅对距离底部超过 6 条的旧楼层启用离屏虚拟化，并用 auto 记住真实高度，彻底杜绝新消息生成后回弹上滚 */
+body.ak-theme-on.ak-virtualize-chat #chat .mes:not(:nth-last-child(-n+6)):not(.last_mes) {
     content-visibility: auto;
-    contain-intrinsic-size: 1px 280px;
+    contain-intrinsic-size: auto 320px;
+}
+
+body.ak-theme-on #chat .mes:nth-last-child(-n+6),
+body.ak-theme-on #chat .mes.last_mes {
+    content-visibility: visible !important;
 }
 
 body.ak-theme-on #chat .mes[is_user="true"] {
@@ -1627,7 +1633,27 @@ body.ak-low-spec #chat .mes div::after {
     text-shadow: none !important;
 }
 
-/* 滚动性能与绘制隔离优化（PC 低配 + 安卓 WebView/Chrome 均受益） */
+/* 阶段 2：关闭态隐藏抽屉（11,000+ DOM 节点）彻底隔离布局与绘制，零首屏渲染开销 */
+body.ak-theme-on #top-settings-holder .drawer-content.closedDrawer,
+body.ak-theme-on #top-settings-holder .drawer-content:not(.openDrawer) {
+    content-visibility: hidden !important;
+    contain: strict !important;
+}
+
+/* 顶部栏「返回聊天」显式关闭按钮（任何抽屉打开时自动浮现，手机端尤其关键） */
+#ak-btn-close-drawer {
+    display: none;
+    background: var(--ak-accent) !important;
+    border-color: var(--ak-accent) !important;
+    color: #0d1015 !important;
+    font-weight: 700;
+}
+
+body.ak-theme-on.ak-drawer-open #ak-btn-close-drawer {
+    display: inline-flex;
+}
+
+/* 滚动性能与绘制隔离优化（PC 低配 + 安卓 WebView/Chrome 均受益；关闭滚动锚定防止生成新消息时上跳旧楼层） */
 body.ak-theme-on #ak-full-bg {
     contain: strict;
     transform: translateZ(0);
@@ -1635,16 +1661,8 @@ body.ak-theme-on #ak-full-bg {
 
 body.ak-theme-on #chat {
     overscroll-behavior-y: contain;
+    overflow-anchor: none !important;
     -webkit-overflow-scrolling: touch;
-}
-
-body.ak-theme-on #chat .mes {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 240px;
-}
-
-body.ak-theme-on #chat .mes.last_mes {
-    content-visibility: visible;
 }
 
 /* 触控屏 / 安卓设备：不能依赖鼠标 hover，消息操作键默认半透明可见且增大点击热区 */
@@ -1821,6 +1839,7 @@ body.ak-theme-on #chat .mes.last_mes {
         padding: 0 10px !important;
         gap: 6px !important;
         overflow: hidden !important;
+        z-index: 3650 !important;
     }
 
     body.ak-theme-on #ak-reader-bar .ak-bar-meta,

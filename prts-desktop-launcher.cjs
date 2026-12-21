@@ -1,5 +1,6 @@
 const http = require('node:http');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 
@@ -9,6 +10,18 @@ const APP_URL = `http://127.0.0.1:${PORT}/`;
 const PROFILE_DIR = path.join(ST_DIR, '.prts-app-profile');
 const SERVER_LOG = path.join(ST_DIR, '.prts-app-server.log');
 const LAUNCHER_LOG = path.join(ST_DIR, '.prts-app-launcher.log');
+
+// 根据本机物理内存自动选择 V8 堆上限档位（支持环境变量 PRTS_NODE_HEAP_MB 覆盖：512 / 768 / 1024）
+function resolveHeapLimitMb() {
+    const envVal = Number(process.env.PRTS_NODE_HEAP_MB);
+    if (Number.isFinite(envVal) && envVal >= 256 && envVal <= 4096) {
+        return Math.round(envVal);
+    }
+    const totalGb = os.totalmem() / (1024 ** 3);
+    if (totalGb <= 8.5) return 512;
+    if (totalGb <= 16.5) return 768;
+    return 1024;
+}
 
 function log(msg) {
     try {
@@ -144,9 +157,10 @@ async function main() {
     if (await checkServerReady()) {
         log('Detected existing SillyTavern backend on port 8000; reusing it.');
     } else {
-        log('Starting SillyTavern backend silently...');
+        const heapMb = resolveHeapLimitMb();
+        log(`Starting SillyTavern backend silently (heap=${heapMb}MB)...`);
         const logFd = fs.openSync(SERVER_LOG, 'w');
-        serverProc = spawn(process.execPath, ['--max-old-space-size=768', path.join(ST_DIR, 'server.js'), '--browserLaunchEnabled=false'], {
+        serverProc = spawn(process.execPath, [`--max-old-space-size=${heapMb}`, path.join(ST_DIR, 'server.js'), '--browserLaunchEnabled=false'], {
             cwd: ST_DIR,
             stdio: ['ignore', logFd, logFd],
             windowsHide: true,

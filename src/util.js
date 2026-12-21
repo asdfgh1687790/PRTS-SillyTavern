@@ -128,41 +128,50 @@ export function getBasicAuthHeader(auth) {
     return `Basic ${encoded}`;
 }
 
+let cachedVersionPromise = null;
+
 /**
  * Returns the version of the running instance. Get the version from the package.json file and the git revision.
  * Also returns the agent string for the Horde API.
+ * Cached per process so /version doesn't spawn 5 git subprocesses on every page load (~400ms -> <1ms).
  * @returns {Promise<{agent: string, pkgVersion: string, gitRevision: string | null, gitBranch: string | null, commitDate: string | null, isLatest: boolean}>} Version info object
  */
 export async function getVersion() {
-    let pkgVersion = 'UNKNOWN';
-    let gitRevision = null;
-    let gitBranch = null;
-    let commitDate = null;
-    let isLatest = true;
-
-    try {
-        const require = createRequire(import.meta.url);
-        const pkgJson = require(path.join(serverDirectory, './package.json'));
-        pkgVersion = pkgJson.version;
-        if (commandExistsSync('git')) {
-            const git = simpleGit({ baseDir: serverDirectory });
-            gitRevision = await git.revparse(['--short', 'HEAD']);
-            gitBranch = await git.revparse(['--abbrev-ref', 'HEAD']);
-            commitDate = await git.show(['-s', '--format=%ci', gitRevision]);
-
-            const trackingBranch = await git.revparse(['--abbrev-ref', '@{u}']);
-
-            // Might fail, but exception is caught. Just don't run anything relevant after in this block...
-            const localLatest = await git.revparse(['HEAD']);
-            const remoteLatest = await git.revparse([trackingBranch]);
-            isLatest = localLatest === remoteLatest;
-        }
-    } catch {
-        // suppress exception
+    if (cachedVersionPromise) {
+        return cachedVersionPromise;
     }
+    cachedVersionPromise = (async () => {
+        let pkgVersion = 'UNKNOWN';
+        let gitRevision = null;
+        let gitBranch = null;
+        let commitDate = null;
+        let isLatest = true;
 
-    const agent = `SillyTavern:${pkgVersion}:Cohee#1207`;
-    return { agent, pkgVersion, gitRevision, gitBranch, commitDate: commitDate?.trim() ?? null, isLatest };
+        try {
+            const require = createRequire(import.meta.url);
+            const pkgJson = require(path.join(serverDirectory, './package.json'));
+            pkgVersion = pkgJson.version;
+            if (commandExistsSync('git')) {
+                const git = simpleGit({ baseDir: serverDirectory });
+                gitRevision = await git.revparse(['--short', 'HEAD']);
+                gitBranch = await git.revparse(['--abbrev-ref', 'HEAD']);
+                commitDate = await git.show(['-s', '--format=%ci', gitRevision]);
+
+                const trackingBranch = await git.revparse(['--abbrev-ref', '@{u}']);
+
+                // Might fail, but exception is caught. Just don't run anything relevant after in this block...
+                const localLatest = await git.revparse(['HEAD']);
+                const remoteLatest = await git.revparse([trackingBranch]);
+                isLatest = localLatest === remoteLatest;
+            }
+        } catch {
+            // suppress exception
+        }
+
+        const agent = `SillyTavern:${pkgVersion}:Cohee#1207`;
+        return { agent, pkgVersion, gitRevision, gitBranch, commitDate: commitDate?.trim() ?? null, isLatest };
+    })();
+    return cachedVersionPromise;
 }
 
 /**

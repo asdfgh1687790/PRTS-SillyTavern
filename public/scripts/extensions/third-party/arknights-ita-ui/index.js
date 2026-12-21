@@ -873,20 +873,63 @@ function openTavernHelperSettings() {
 // ============================================================================
 // Shell Controls
 // ============================================================================
+function unpinDrawerIfLocked(contentEl) {
+    if (!contentEl) return;
+    const pinInput = contentEl.querySelector('input[type="checkbox"][id$="_panel_pin"]');
+    if (pinInput && pinInput.checked) {
+        // RossAscends-mods.js 监听的是 click 事件来更新 accountStorage 的 NavLockOn/WINavLockOn
+        pinInput.click();
+        if (pinInput.checked) {
+            pinInput.checked = false;
+            pinInput.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+    contentEl.classList.remove('pinnedOpen');
+    contentEl.closest('.drawer')?.querySelector('.drawer-icon')?.classList.remove('drawerPinnedOpen');
+}
+
+function forceCloseDrawerElement(contentEl) {
+    if (!contentEl || !contentEl.classList.contains('openDrawer')) return;
+    unpinDrawerIfLocked(contentEl);
+    const drawerRoot = contentEl.closest('.drawer');
+    const icon = drawerRoot?.querySelector(':scope > .drawer-toggle .drawer-icon');
+    if (icon) {
+        icon.click();
+    }
+    // 兜底：若原生点击因动画/锁定未能关闭，直接同步回 closedDrawer
+    if (contentEl.classList.contains('openDrawer')) {
+        contentEl.classList.remove('openDrawer');
+        contentEl.classList.add('closedDrawer');
+        icon?.classList.remove('openIcon');
+        icon?.classList.add('closedIcon');
+    }
+}
+
 function closeAllDrawers() {
     document.querySelectorAll('#top-settings-holder .drawer-content.openDrawer').forEach((el) => {
-        const parentId = el.closest('.drawer')?.id;
-        if (parentId) document.querySelector(`#${parentId} > .drawer-toggle .drawer-icon`)?.click();
+        forceCloseDrawerElement(el);
     });
-    setTimeout(syncRailActiveStates, 80);
+    syncRailActiveStates();
+    setTimeout(syncRailActiveStates, 160);
 }
 
 function toggleNativeDrawer(drawerId) {
-    const icon = document.querySelector(`#${drawerId} > .drawer-toggle .drawer-icon`);
-    if (icon) {
+    const drawerRoot = document.getElementById(drawerId);
+    const contentEl = drawerRoot?.querySelector('.drawer-content');
+    const icon = drawerRoot?.querySelector(':scope > .drawer-toggle .drawer-icon');
+    if (!icon) return;
+
+    if (contentEl && contentEl.classList.contains('openDrawer')) {
+        forceCloseDrawerElement(contentEl);
+    } else {
+        // 切换抽屉时确保之前所有打开的抽屉（哪怕曾经被锁住）也能顺利收起
+        document.querySelectorAll('#top-settings-holder .drawer-content.openDrawer').forEach((other) => {
+            if (other !== contentEl) forceCloseDrawerElement(other);
+        });
         icon.click();
-        setTimeout(syncRailActiveStates, 80);
     }
+    syncRailActiveStates();
+    setTimeout(syncRailActiveStates, 160);
 }
 
 function openExtensionPanel() {
@@ -1073,6 +1116,12 @@ function ensureDesktopShell() {
         `;
         document.body.appendChild(rail);
 
+        // 阻止 touchstart/mousedown 冒泡到 SillyTavern 的 $('html').on('touchstart mousedown') 自动关抽屉逻辑，
+        // 彻底修复手机端点「世界书 / 角色」关抽屉时先在 touchstart 关闭又在 click 重新打开导致关不上的 Bug
+        const stopNativeAutoClose = (e) => { e.stopPropagation(); };
+        rail.addEventListener('touchstart', stopNativeAutoClose, { passive: true });
+        rail.addEventListener('mousedown', stopNativeAutoClose);
+
         rail.addEventListener('click', (e) => {
             const btn = e.target instanceof Element ? e.target.closest('button, #ak-rail-home') : null;
             if (!btn) return;
@@ -1246,6 +1295,10 @@ function ensureDesktopShell() {
                 <span class="ak-bar-meta" id="ak-bar-meta">STANDBY</span>
             </div>
             <div class="ak-bar-actions">
+                <button type="button" class="ak-bar-pill" id="ak-btn-close-drawer" title="关闭当前页面返回聊天">
+                    <i class="fa-solid fa-xmark"></i>
+                    <span>返回聊天</span>
+                </button>
                 <span class="ak-bar-we-badge" id="ak-bar-we-badge" title="点击打开小红车壁纸库切换">小红车连接中...</span>
                 <button type="button" class="ak-bar-pill" id="ak-btn-typography" title="护眼色调、字号、行距与透光度">
                     <i class="fa-solid fa-font"></i>
@@ -1260,9 +1313,18 @@ function ensureDesktopShell() {
         `;
         document.body.appendChild(bar);
 
+        const stopBarAutoClose = (e) => { e.stopPropagation(); };
+        bar.addEventListener('touchstart', stopBarAutoClose, { passive: true });
+        bar.addEventListener('mousedown', stopBarAutoClose);
+
         bar.addEventListener('click', (e) => {
             const target = e.target instanceof Element ? e.target.closest('button, #ak-bar-we-badge') : null;
             if (!target) return;
+            if (target.id === 'ak-btn-close-drawer') {
+                closeAllDrawers();
+                closePopovers();
+                return;
+            }
             if (target.id === 'ak-bar-we-badge') {
                 openWePopover();
                 return;
@@ -1442,6 +1504,25 @@ function ensureDesktopShell() {
 
     if (!window.__akShellListenersV4) {
         window.__akShellListenersV4 = true;
+
+        // 轻量级仅监听 ~10 个顶层 .drawer-content 的 class 变化（不开启 subtree，零空闲开销），
+        // 无论从底栏、侧栏还是酒馆原生代码开关世界书/角色抽屉，顶部「返回聊天」与高亮状态都即时同步
+        const drawerObserver = new MutationObserver(() => {
+            syncRailActiveStates();
+        });
+        document.querySelectorAll('#top-settings-holder .drawer-content').forEach((el) => {
+            drawerObserver.observe(el, { attributes: true, attributeFilter: ['class'] });
+        });
+
+        // 暴露给安卓原生返回键调用的关闭抽屉/浮窗钩子
+        window.__prtsCloseOverlays = () => {
+            const hadOpenPopover = Boolean(document.querySelector('#ak-we-popover.is-open, #ak-proxy-popover.is-open, #ak-helper-popover.is-open, #ak-reader-popover.is-open, #ak-more-popover.is-open'));
+            const hadOpenDrawer = Boolean(document.querySelector('#top-settings-holder .drawer-content.openDrawer'));
+            if (hadOpenPopover) closePopovers();
+            if (hadOpenDrawer) closeAllDrawers();
+            return hadOpenPopover || hadOpenDrawer;
+        };
+
         document.addEventListener('click', (e) => {
             const el = e.target instanceof Element ? e.target : null;
             if (!el || !el.isConnected) return;
@@ -1520,16 +1601,66 @@ function ensureDesktopShell() {
                 syncMobileKeyboard();
             }, 300);
         });
+        let resizeTimer = null;
         window.addEventListener('resize', () => {
-            if (!isMobileViewport()) baselineViewportH = window.innerHeight;
-            syncMobileKeyboard();
-            document.body.classList.toggle('ak-mobile-mode', isMobileViewport());
+            if (resizeTimer) clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                if (!isMobileViewport()) baselineViewportH = window.innerHeight;
+                syncMobileKeyboard();
+                document.body.classList.toggle('ak-mobile-mode', isMobileViewport());
+            }, 100);
         }, { passive: true });
         document.body.classList.toggle('ak-mobile-mode', isMobileViewport());
         document.body.classList.toggle('ak-touch-device', isAndroidOrTouchDevice());
 
         const chat = document.getElementById('chat');
-        if (chat) chat.addEventListener('scroll', updateReaderProgress, { passive: true });
+        if (chat) {
+            chat.addEventListener('scroll', () => {
+                updateReaderProgress();
+                trackChatBottomIntent();
+            }, { passive: true });
+        }
+    }
+}
+
+// ============================================================================
+// 阶段 3 + Bug 2 修复：新消息生成防上滚保护 & 阶段 4：隐藏模板/历史头像懒解码
+// ============================================================================
+let akUserNearBottom = true;
+let akBottomStickTimer = null;
+
+function trackChatBottomIntent() {
+    const chat = document.getElementById('chat');
+    if (!chat) return;
+    const distFromBottom = chat.scrollHeight - (chat.scrollTop + chat.clientHeight);
+    akUserNearBottom = distFromBottom <= 260;
+}
+
+function stabilizeChatBottomAfterRender() {
+    if (!power_user?.auto_scroll_chat_to_bottom) return;
+    if (!akUserNearBottom) return;
+    const chat = document.getElementById('chat');
+    if (!chat) return;
+    const pinNow = () => {
+        if (!akUserNearBottom) return;
+        chat.scrollTop = chat.scrollHeight;
+    };
+    requestAnimationFrame(() => {
+        pinNow();
+        requestAnimationFrame(pinNow);
+    });
+    if (akBottomStickTimer) clearTimeout(akBottomStickTimer);
+    akBottomStickTimer = setTimeout(pinNow, 180);
+}
+
+function optimizeImageDecoding(root = document) {
+    try {
+        root.querySelectorAll('#chat img, #rm_print_characters_block img, #avatar_templates img, .template_element img, #character_select_template img, .drawer-content img').forEach((img) => {
+            if (!img.getAttribute('decoding')) img.decoding = 'async';
+            if (!img.getAttribute('loading')) img.loading = 'lazy';
+        });
+    } catch {
+        // ignore
     }
 }
 
@@ -1725,29 +1856,51 @@ jQuery(async () => {
 
         ensureDesktopShell();
         applyState();
+        optimizeImageDecoding(document);
 
         // Connect to local Wallpaper Engine bridge & Built-in Proxy Hub
         const cfg = getSettings();
         void fetchWallpaperLibrary(Boolean(cfg.weAutoSync));
         void fetchProxyStatus();
 
-        setTimeout(renderHelperPopover, 1200);
+        setTimeout(() => {
+            renderHelperPopover();
+            optimizeImageDecoding(document);
+        }, 1200);
         setTimeout(renderHelperPopover, 3500);
 
         const ctx = getContext();
         const ev = ctx?.eventSource;
         const types = ctx?.eventTypes;
         if (ev && types) {
+            let chatUpdateTimer = null;
             const onChatUpdate = () => {
-                setTimeout(() => {
+                if (chatUpdateTimer) clearTimeout(chatUpdateTimer);
+                chatUpdateTimer = setTimeout(() => {
                     updateReaderHeader();
                     renderHelperPopover();
-                }, 150);
+                    optimizeImageDecoding(document.getElementById('chat') || document);
+                }, 160);
             };
-            if (types.CHAT_CHANGED) ev.on(types.CHAT_CHANGED, onChatUpdate);
-            if (types.MESSAGE_RECEIVED) ev.on(types.MESSAGE_RECEIVED, onChatUpdate);
-            if (types.MESSAGE_SENT) ev.on(types.MESSAGE_SENT, onChatUpdate);
-            if (types.CHARACTER_MESSAGE_RENDERED) ev.on(types.CHARACTER_MESSAGE_RENDERED, onChatUpdate);
+            const onMessageRenderStabilize = () => {
+                onChatUpdate();
+                stabilizeChatBottomAfterRender();
+            };
+            const onGenerationStart = () => {
+                trackChatBottomIntent();
+            };
+            if (types.GENERATION_STARTED) ev.on(types.GENERATION_STARTED, onGenerationStart);
+            if (types.CHAT_CHANGED) ev.on(types.CHAT_CHANGED, () => {
+                akUserNearBottom = true;
+                onChatUpdate();
+            });
+            if (types.MESSAGE_SENT) ev.on(types.MESSAGE_SENT, () => {
+                akUserNearBottom = true;
+                onMessageRenderStabilize();
+            });
+            if (types.MESSAGE_RECEIVED) ev.on(types.MESSAGE_RECEIVED, onMessageRenderStabilize);
+            if (types.CHARACTER_MESSAGE_RENDERED) ev.on(types.CHARACTER_MESSAGE_RENDERED, onMessageRenderStabilize);
+            if (types.GENERATION_ENDED) ev.on(types.GENERATION_ENDED, stabilizeChatBottomAfterRender);
         }
 
         const html = await renderExtensionTemplateAsync(TEMPLATE_PATH, 'settings');

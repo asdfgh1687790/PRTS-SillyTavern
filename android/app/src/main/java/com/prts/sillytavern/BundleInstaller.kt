@@ -18,18 +18,18 @@ class BundleInstaller(
         paths.tmp.mkdirs()
         paths.errorLogDir.mkdirs()
 
-        // Always sync small runtime helper files (preload shim, CA bundle, openssl.cnf)
-        copyAssetDir("runtime", paths.runtime)
-
+        // Only sync small runtime helper files on first install or version upgrade (skip redundant I/O on warm launch)
         val expectedVersion = BuildConfig.ST_BUNDLE_VERSION
         val installedVersion = if (paths.appVersionFile.exists()) paths.appVersionFile.readText().trim() else ""
         val serverJs = File(paths.app, "server.js")
 
-        if (installedVersion == expectedVersion && serverJs.exists()) {
+        if (installedVersion == expectedVersion && serverJs.exists() && paths.preloadScript.exists() && paths.caCert.exists()) {
             ensureDefaultConfig()
             onProgress("运行环境已就绪", 100)
             return
         }
+
+        copyAssetDir("runtime", paths.runtime)
 
         onProgress("首次启动：正在解压 PRTS-SillyTavern 核心文件…", 5)
 

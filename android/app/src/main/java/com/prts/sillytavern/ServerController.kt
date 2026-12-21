@@ -1,5 +1,6 @@
 package com.prts.sillytavern
 
+import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -119,7 +120,7 @@ object ServerController {
                 rotateLog(paths)
 
                 val startedAt = System.currentTimeMillis()
-                val proc = buildNodeProcess(paths, port).start()
+                val proc = buildNodeProcess(context, paths, port).start()
                 process = proc
                 val pumpJob = scope.launch { pumpOutput(proc, paths.serverLog) }
 
@@ -168,11 +169,33 @@ object ServerController {
         }
     }
 
-    private fun buildNodeProcess(paths: PrtsPaths, port: Int): ProcessBuilder {
-        // Low-spec friendly V8 heap cap on Android phones (512MB) to prevent OOM kills
+    private fun resolveAndroidHeapMb(context: Context): Int {
+        return try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            if (am != null) {
+                val info = ActivityManager.MemoryInfo()
+                am.getMemoryInfo(info)
+                val totalGb = info.totalMem.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                when {
+                    am.isLowRamDevice || totalGb <= 4.5 -> 384
+                    totalGb <= 8.5 -> 512
+                    else -> 768
+                }
+            } else {
+                512
+            }
+        } catch (_: Throwable) {
+            512
+        }
+    }
+
+    private fun buildNodeProcess(context: Context, paths: PrtsPaths, port: Int): ProcessBuilder {
+        // Dynamic V8 heap cap by device RAM (<=4GB: 384MB, 6-8GB: 512MB, >=12GB: 768MB)
+        val heapMb = resolveAndroidHeapMb(context)
+        appendLogLine("[PRTS-Android] Selected Node V8 heap cap: ${heapMb}MB")
         val cmd = listOf(
             paths.nodeBin.absolutePath,
-            "--max-old-space-size=512",
+            "--max-old-space-size=$heapMb",
             "--require", paths.preloadScript.absolutePath,
             "server.js",
             "--configPath", paths.config.absolutePath,

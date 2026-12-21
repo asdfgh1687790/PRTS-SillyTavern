@@ -122,12 +122,16 @@ class MainActivity : AppCompatActivity() {
                                 document.body.classList.remove('ak-admire-mode');
                                 return 'closed';
                             }
+                            if (typeof window.__prtsCloseOverlays === 'function' && window.__prtsCloseOverlays()) {
+                                return 'closed';
+                            }
                             var pops = document.querySelectorAll('#ak-we-popover.is-open, #ak-proxy-popover.is-open, #ak-helper-popover.is-open, #ak-reader-popover.is-open, #ak-more-popover.is-open');
                             if (pops.length > 0) {
                                 document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
                                 return 'closed';
                             }
-                            if (document.body.classList.contains('ak-drawer-open')) {
+                            if (document.body.classList.contains('ak-drawer-open') || document.querySelector('#top-settings-holder .drawer-content.openDrawer')) {
+                                document.getElementById('ak-btn-close-drawer')?.click();
                                 document.getElementById('ak-drawer-scrim')?.click();
                                 return 'closed';
                             }
