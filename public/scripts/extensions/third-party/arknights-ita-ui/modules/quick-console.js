@@ -273,13 +273,24 @@ export async function refreshQuickDiagnostics() {
             row.innerHTML = `
                 <div class="ak-qc-diag-top">
                     <div class="ak-qc-diag-hint"></div>
-                    <button type="button" class="ak-qc-issue-btn">一键提 Issue</button>
+                    <div style="display:flex;gap:4px;flex-shrink:0;">
+                        <button type="button" class="ak-qc-issue-btn ak-qc-copy-btn" title="复制脱敏报错文本（无 GitHub 账号可直接发到群里反馈）">复制</button>
+                        <button type="button" class="ak-qc-issue-btn ak-qc-submit-btn">一键上报</button>
+                    </div>
                 </div>
                 <div class="ak-qc-diag-raw"></div>
             `;
             row.querySelector('.ak-qc-diag-hint').textContent = it.hint || '运行异常';
             row.querySelector('.ak-qc-diag-raw').textContent = `[${it.time}] ${it.message}`;
-            row.querySelector('.ak-qc-issue-btn')?.addEventListener('click', async () => {
+            row.querySelector('.ak-qc-copy-btn')?.addEventListener('click', () => {
+                const txt = it.draft?.body || `[${it.time}] ${it.message}`;
+                navigator.clipboard?.writeText(txt).then(() => {
+                    window.toastr?.success?.('已复制脱敏报错文本，可直接粘贴发给开发者（无需 GitHub 账号）');
+                }).catch(() => {
+                    window.toastr?.info?.('复制失败，请点下方「导出脱敏日志包」');
+                });
+            });
+            row.querySelector('.ak-qc-submit-btn')?.addEventListener('click', async () => {
                 try {
                     const submitRes = await fetch(`${LOGGER_API}/telemetry/submit`, {
                         method: 'POST',

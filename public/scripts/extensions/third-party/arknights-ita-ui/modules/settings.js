@@ -147,6 +147,7 @@ export function syncControls() {
     setChecked('ak-simplify-pages', cfg.simplifyPages !== false);
 
     setVal('ak-char-shelf-view', cfg.charShelfView || 'grid');
+    setVal('ak-accent-theme', cfg.accentTheme || 'dusk');
     setVal('ak-reading-theme', cfg.readingTheme);
     setVal('ak-reading-font', cfg.readingFont);
     setVal('ak-font-size', cfg.fontSize);
@@ -213,6 +214,7 @@ export function bindSettingsEvents(root, hooks) {
     bindCheck('ak-simplify-pages', 'simplifyPages');
 
     bindSelect('ak-char-shelf-view', 'charShelfView');
+    bindSelect('ak-accent-theme', 'accentTheme');
     bindSelect('ak-reading-theme', 'readingTheme');
     bindSelect('ak-reading-font', 'readingFont');
 

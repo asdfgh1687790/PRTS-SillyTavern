@@ -36,6 +36,11 @@ function getSteamPathFromRegistry() {
  * Results are cached for 60s to avoid repeated sync disk & VDF reads on burst thumbnail requests.
  */
 export function detectWallpaperEnginePaths(forceRefresh = false) {
+    // Skip Windows Steam/registry scans entirely on Android or non-Windows hosts
+    if (process.platform !== 'win32' || process.env.PRTS_ANDROID === '1') {
+        return { weDir: null, workshopDir: null };
+    }
+
     const now = Date.now();
     if (!forceRefresh && cachedWePaths.value && now < cachedWePaths.expiresAt) {
         return cachedWePaths.value;

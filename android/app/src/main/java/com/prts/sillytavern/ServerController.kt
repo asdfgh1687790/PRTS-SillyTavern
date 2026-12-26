@@ -125,14 +125,15 @@ object ServerController {
                 val pumpJob = scope.launch { pumpOutput(proc, paths.serverLog) }
 
                 val url = "http://127.0.0.1:$port/"
+                val probeUrl = "http://127.0.0.1:$port/csrf-token"
                 var becameReady = false
                 while (proc.isAliveCompat() && !stopRequested) {
-                    if (probeHttp(url)) {
+                    if (probeHttp(probeUrl)) {
                         becameReady = true
                         _state.value = State.Running(url, ++runCounter)
                         break
                     }
-                    delay(350)
+                    delay(180)
                 }
 
                 val code = withContext(Dispatchers.IO) { proc.waitFor() }
@@ -148,7 +149,7 @@ object ServerController {
                 if (code == 42) {
                     appendLogLine("[PRTS-Android] Hot-update restart requested (exit code 42); restarting Node...")
                     _state.value = State.Preparing("正在应用热更新并平滑重启引擎…", 75)
-                    delay(400)
+                    delay(350)
                     continue
                 }
 
@@ -200,7 +201,8 @@ object ServerController {
     private fun buildNodeProcess(context: Context, paths: PrtsPaths, port: Int): ProcessBuilder {
         // Dynamic V8 heap cap by device RAM (<=4GB: 384MB, 6-8GB: 512MB, >=12GB: 768MB)
         val heapMb = resolveAndroidHeapMb(context)
-        appendLogLine("[PRTS-Android] Selected Node V8 heap cap: ${heapMb}MB")
+        paths.nodeCompileCache.mkdirs()
+        appendLogLine("[PRTS-Android] Selected Node V8 heap cap: ${heapMb}MB (compile cache enabled)")
         val cmd = listOf(
             paths.nodeBin.absolutePath,
             "--max-old-space-size=$heapMb",
@@ -223,6 +225,8 @@ object ServerController {
         env["OPENSSL_CONF"] = paths.opensslConf.absolutePath
         env["SSL_CERT_FILE"] = paths.caCert.absolutePath
         env["NODE_EXTRA_CA_CERTS"] = paths.caCert.absolutePath
+        // Node 24 native V8 bytecode cache cuts repeat Android cold-start latency noticeably
+        env["NODE_COMPILE_CACHE"] = paths.nodeCompileCache.absolutePath
         env["NODE_ENV"] = "production"
         env["FORCE_COLOR"] = "0"
         env["PRTS_HOT_RESTART_SUPPORTED"] = "1"
@@ -235,7 +239,9 @@ object ServerController {
 
     private fun pumpOutput(proc: Process, logFile: File) {
         logFile.parentFile?.mkdirs()
-        logFile.bufferedWriter().use { writer ->
+        logFile.bufferedWriter(Charsets.UTF_8, 16384).use { writer ->
+            var pendingLines = 0
+            var lastFlushMs = System.currentTimeMillis()
             try {
                 proc.inputStream.bufferedReader().useLines { lines ->
                     for (raw in lines) {
@@ -243,10 +249,18 @@ object ServerController {
                         appendLogLine(line)
                         writer.write(line)
                         writer.newLine()
-                        writer.flush()
+                        pendingLines++
+                        val now = System.currentTimeMillis()
+                        if (pendingLines >= 16 || now - lastFlushMs >= 500L) {
+                            writer.flush()
+                            pendingLines = 0
+                            lastFlushMs = now
+                        }
                     }
                 }
             } catch (_: IOException) {
+            } finally {
+                try { writer.flush() } catch (_: Throwable) {}
             }
         }
     }
@@ -288,14 +302,14 @@ object ServerController {
 
     private fun probeHttp(url: String): Boolean = try {
         val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 800
-        conn.readTimeout = 1500
-        conn.requestMethod = "HEAD"
+        conn.connectTimeout = 600
+        conn.readTimeout = 1000
+        conn.requestMethod = "GET"
         conn.useCaches = false
         conn.setRequestProperty("Connection", "close")
         val code = conn.responseCode
         conn.disconnect()
-        code > 0
+        code in 200..499
     } catch (_: Exception) {
         false
     }

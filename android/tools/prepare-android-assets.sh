@@ -96,8 +96,9 @@ for d in src default plugins public; do
     [ -d "$REPO_ROOT/$d" ] && cp -a "$REPO_ROOT/$d" "$STAGE/$d"
 done
 
-# Strip any dev/cache folders that shouldn't be inside the Android APK
+# Strip dev/cache/desktop-only folders to slim APK & speed up first-run extraction on mobile storage
 rm -rf "$STAGE/public/zwilling" "$STAGE/public/sarkaz" "$STAGE/public/arknights-ita/we-cache"
+rm -rf "$STAGE/docs" "$STAGE/tests" "$STAGE/tools"
 find "$STAGE" -name "*.map" -delete
 
 # Install clean production dependencies & pre-bake lib.js so Android first-boot skips Webpack compile completely
@@ -115,8 +116,9 @@ find "$STAGE" -name "*.map" -delete
     fi
 )
 
-# Remove unnecessary .map and test/docs files inside node_modules to keep APK slim & fast to extract
+# Remove unnecessary docs/maps/tests inside node_modules to cut APK size and extraction file count
 find "$STAGE/node_modules" -type f \( -name "*.map" -o -name "*.md" -o -name "*.ts" ! -name "*.d.ts" \) -delete 2>/dev/null || true
+find "$STAGE/node_modules" -type d \( -name "test" -o -name "tests" -o -name "__tests__" -o -name "docs" -o -name "example" -o -name "examples" \) -prune -exec rm -rf {} + 2>/dev/null || true
 
 (
     cd "$STAGE"
@@ -124,7 +126,7 @@ find "$STAGE/node_modules" -type f \( -name "*.map" -o -name "*.md" -o -name "*.
 )
 
 BUNDLE_VER="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)"
-echo "v2.3.0-${BUNDLE_VER}" > "$ASSETS_DIR/st-bundle.version"
+echo "v2.3.1-${BUNDLE_VER}" > "$ASSETS_DIR/st-bundle.version"
 
 echo "== Summary =="
 ls -lh "$JNI_DIR"

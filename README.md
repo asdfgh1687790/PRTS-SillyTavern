@@ -33,7 +33,7 @@
 
 ---
 
-## v2.3.0 核心特性一览
+## v2.3.1 核心特性一览
 
 ### 1. 内置「预设切片与缝合工坊」（系统自带 · 启动零开销）
 - 左侧栏新增 **「缝合」** 入口（首次点击按需加载，不拖慢启动速度）。
@@ -54,22 +54,22 @@
 - **一键热更新**：控制台内置「检查更新 / 立即热更 / 一键回滚」。Git 源码版走 `--ff-only` 快进，绿色便携包走严格白名单热更新（绝对保护 `data/`、`config.yaml`、`runtime/` 与用户自装第三方扩展），支持退出码 `42` 无感平滑重启。
 - **安全报错诊断**：自动过滤上游 404/429/500 噪音，将本地异常翻译为中文排查提示；支持导出深度脱敏 `.zip` 日志包（自动隐藏路径用户名、API Key、Cookie 等隐私），并可选开启 24 小时指纹去重上报或一键预填 GitHub Issue。
 
-### 5. 小红车直连 + 内置反代 + 安卓独立 APK
-- **小红车（Wallpaper Engine）直连**：4K `scene.pkg` 多层高清提取合成 + MP4 原生流式播放（后台自动暂停省电）、`Alt + G` 一键赏图。
+### 5. 自定义背景图 + 三角色主色调主题 + 内置反代 + 安卓独立 APK
+- **自定义背景 & 三角色主色调**：手机/电脑均可一键上传自定义背景图（服务端自动压缩至 ≤1440px 轻量化 WebP 缓存于 `data/prts-wallpapers/`，升级不丢），支持构图焦点定位（智能/偏上露脸/居中/偏下）与极简纯色无图模式；夕（墨青）/ 空弦（绯金）/ 寒芒克洛丝（晴蓝）三套角色主色调可独立于背景随时切换；Windows 端同时保留 **小红车（Wallpaper Engine）** 4K / MP4 直连。
 - **内置反代中枢**：集成零依赖 Go 引擎 **Robin2API**（`127.0.0.1:8787/v1`）与 **AutoClaw2API**（`127.0.0.1:8081/v1`），按需启停平时 0 内存，一键启填接口并隔离账号数据于 `data/prts-proxies/`。
-- **安卓独立 APK**：原生 Kotlin 打包内置 **Node.js 24 LTS（arm64）+ 完整 PRTS-SillyTavern + 双反代引擎**，免 Termux / 免电脑直接安装即用，支持分片下载导入导出与后台保活。
+- **安卓独立 APK**：原生 Kotlin 打包内置 **Node.js 24 LTS（arm64）+ 完整 PRTS-SillyTavern + 双反代引擎**，免 Termux / 免电脑直接安装即用；v2.3.1 启用 Node 24 V8 字节码编译缓存（`NODE_COMPILE_CACHE`）、缓冲加速解压、批量日志写入、状态栏深浅色联动与完整弹窗返回键支持。
 
 ---
 
 ## 快速开始
 
 ### 方式一：Windows 电脑完整便携包（免装 Node，解压即用）
-1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 **`PRTS-SillyTavern-v2.3.0.zip`** 并解压到无空格路径；
+1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 **`PRTS-SillyTavern-v2.3.1.zip`** 并解压到无空格路径；
 2. 双击 **`启动PRTS-SillyTavern.bat`** 即可启动独立桌面窗口（已内置 Node v24 运行时 + 全套依赖 + 双反代引擎）；
 3. 局域网手机同 Wi-Fi 访问请双击 **`手机局域网连接PRTS.bat`**。
 
 ### 方式二：安卓独立软件（APK 直接安装，免 Termux）
-1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 **`PRTS-SillyTavern-v2.3.0-android-arm64.apk`** 安装到手机；
+1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 **`PRTS-SillyTavern-v2.3.1-android-arm64.apk`** 安装到手机；
 2. 首次打开自动解压核心环境（约 20–40 秒），完成后直接进入手机端底部导航界面；
 3. 点底栏 **「反代」** 可直接在手机本机启停内置反代，点 **「连接」** 即可开聊。
 

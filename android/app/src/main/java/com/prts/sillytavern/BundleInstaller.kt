@@ -2,6 +2,7 @@ package com.prts.sillytavern
 
 import android.content.Context
 import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipInputStream
@@ -16,6 +17,7 @@ class BundleInstaller(
         paths.home.mkdirs()
         paths.runtime.mkdirs()
         paths.tmp.mkdirs()
+        paths.nodeCompileCache.mkdirs()
         paths.errorLogDir.mkdirs()
 
         // Only sync small runtime helper files on first install or version upgrade (skip redundant I/O on warm launch)
@@ -31,16 +33,22 @@ class BundleInstaller(
 
         copyAssetDir("runtime", paths.runtime)
 
-        onProgress("首次启动：正在解压 PRTS-SillyTavern 核心文件…", 5)
+        // Reset V8 bytecode cache on version upgrade so stale compiled scripts don't waste space
+        if (paths.nodeCompileCache.exists()) {
+            paths.nodeCompileCache.deleteRecursively()
+        }
+        paths.nodeCompileCache.mkdirs()
+
+        onProgress("首次启动 / 升级：正在解压 PRTS-SillyTavern 核心文件…", 5)
 
         val staging = File(paths.root, "app_staging")
         if (staging.exists()) staging.deleteRecursively()
         staging.mkdirs()
 
         var entryCount = 0
-        val estimatedEntries = 18000
+        val estimatedEntries = 14500
         context.assets.open("st-bundle.zip").use { raw ->
-            ZipInputStream(BufferedInputStream(raw, 65536)).use { zis ->
+            ZipInputStream(BufferedInputStream(raw, 131072)).use { zis ->
                 val buffer = ByteArray(65536)
                 val canonicalStaging = staging.canonicalPath + File.separator
                 while (true) {
@@ -53,17 +61,17 @@ class BundleInstaller(
                         outFile.mkdirs()
                     } else {
                         outFile.parentFile?.mkdirs()
-                        FileOutputStream(outFile).use { fos ->
+                        BufferedOutputStream(FileOutputStream(outFile), 65536).use { bos ->
                             while (true) {
                                 val read = zis.read(buffer)
                                 if (read <= 0) break
-                                fos.write(buffer, 0, read)
+                                bos.write(buffer, 0, read)
                             }
                         }
                     }
                     zis.closeEntry()
                     entryCount++
-                    if (entryCount % 400 == 0) {
+                    if (entryCount % 500 == 0) {
                         val pct = (10 + (entryCount * 82 / estimatedEntries)).coerceIn(10, 92)
                         onProgress("正在解压核心组件 ($entryCount 项)…", pct)
                     }
@@ -107,7 +115,7 @@ class BundleInstaller(
                 copyAssetDir(assetPath, dest)
             } else {
                 context.assets.open(assetPath).use { input ->
-                    FileOutputStream(dest).use { output ->
+                    BufferedOutputStream(FileOutputStream(dest), 32768).use { output ->
                         input.copyTo(output)
                     }
                 }

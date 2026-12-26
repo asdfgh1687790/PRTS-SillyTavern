@@ -54,16 +54,24 @@ class ServerService : Service() {
         acquireWakeLock()
 
         scope.launch {
+            var lastNotifMs = 0L
+            var lastText = ""
             ServerController.state.collect { state ->
                 val text = when (state) {
-                    is ServerController.State.Preparing -> state.message
+                    is ServerController.State.Preparing -> "${state.message} (${state.progress}%)"
                     ServerController.State.Starting -> "正在拉起本地 Node.js 酒馆服务…"
                     is ServerController.State.Running -> "运行中 (${state.url}) · 后台保活已开启"
                     is ServerController.State.Failed -> "服务启动失败，点此查看详情"
                     ServerController.State.Stopped -> "服务已停止"
                 }
-                val nm = getSystemService(NotificationManager::class.java)
-                nm.notify(NOTIF_ID, buildNotification(text))
+                val now = System.currentTimeMillis()
+                val isProgressTick = state is ServerController.State.Preparing && state.progress in 1..99
+                if (text != lastText && (!isProgressTick || now - lastNotifMs >= 450L)) {
+                    lastNotifMs = now
+                    lastText = text
+                    val nm = getSystemService(NotificationManager::class.java)
+                    nm.notify(NOTIF_ID, buildNotification(text))
+                }
                 if (state is ServerController.State.Stopped) {
                     stopSelf()
                 }

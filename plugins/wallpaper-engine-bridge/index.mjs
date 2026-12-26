@@ -11,11 +11,18 @@ import {
     ensureHdImage,
     ensurePreviewThumb,
 } from './pkg-extractor.mjs';
+import {
+    deleteCustomWallpaper,
+    getCustomWallpaperPaths,
+    isAndroidRuntime,
+    listCustomWallpapersAsync,
+    saveCustomWallpaper,
+} from './custom-gallery.mjs';
 
 export const info = {
     id: 'wallpaper-engine-bridge',
-    name: 'Wallpaper Engine Bridge',
-    description: 'Links local Wallpaper Engine workshop library (MP4 videos & crisp 2K/4K scene.pkg extracts) to SillyTavern.',
+    name: 'Wallpaper Engine & Mobile Gallery Bridge',
+    description: 'Links local Wallpaper Engine workshop library (PC) + built-in Arknights HD gallery and custom photo uploads (Android & PC).',
 };
 
 async function findWorkshopDirForId(id) {
@@ -33,32 +40,107 @@ async function findWorkshopDirForId(id) {
 
 export async function init(router) {
     const r = express.Router();
-    r.use(express.json({ limit: '64kb' }));
+    const jsonSmall = express.json({ limit: '64kb' });
+    const jsonUpload = express.json({ limit: '22mb' });
 
-    // List all local Wallpaper Engine wallpapers + current active desktop wallpaper
+    // List all available wallpapers: custom uploads + Steam workshop (PC) + built-in Arknights gallery
     r.get('/library', async (req, res) => {
         try {
+            const isAndroid = isAndroidRuntime();
             const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-            const { weDir, workshopDir } = detectWallpaperEnginePaths(forceRefresh);
-            if (!workshopDir) {
-                return res.json({ available: false, error: '未检测到本地 Wallpaper Engine 工坊目录' });
-            }
-            const activeId = await getActiveWallpaperIdAsync(weDir);
-            const items = await scanWorkshopAsync(workshopDir, activeId, forceRefresh);
+            const { weDir, workshopDir } = isAndroid
+                ? { weDir: null, workshopDir: null }
+                : detectWallpaperEnginePaths(forceRefresh);
+
+            const [customItems, workshopResult] = await Promise.all([
+                listCustomWallpapersAsync(),
+                workshopDir
+                    ? (async () => {
+                        const activeId = await getActiveWallpaperIdAsync(weDir);
+                        const items = (await scanWorkshopAsync(workshopDir, activeId, forceRefresh))
+                            .map((it) => ({ ...it, source: 'workshop' }));
+                        return { activeId, items };
+                    })()
+                    : Promise.resolve({ activeId: null, items: [] }),
+            ]);
+
+            const items = [...customItems, ...workshopResult.items];
+
             res.json({
                 available: true,
+                hasWorkshop: Boolean(workshopDir && workshopResult.items.length > 0),
+                isAndroid,
                 weDir,
                 workshopDir,
-                activeId,
+                activeId: workshopResult.activeId,
                 count: items.length,
+                customCount: customItems.length,
+                workshopCount: workshopResult.items.length,
                 items,
             });
         } catch (err) {
-            res.status(500).json({ available: false, error: err?.message || '壁纸目录扫描失败' });
+            res.status(500).json({ available: false, error: err?.message || '壁纸库加载失败' });
         }
     });
 
-    // Return lightweight static WebP thumbnail preview for the picker grid
+    // Upload a custom wallpaper from phone photo gallery or desktop file picker
+    r.post('/custom/upload', jsonUpload, async (req, res) => {
+        try {
+            const item = await saveCustomWallpaper({
+                dataBase64: req.body?.dataBase64,
+                dataUrl: req.body?.dataUrl,
+                filename: req.body?.filename,
+                title: req.body?.title,
+            });
+            res.json({ ok: true, item });
+        } catch (err) {
+            res.status(400).json({ ok: false, error: err?.message || '上传壁纸失败' });
+        }
+    });
+
+    // Delete a user-uploaded custom wallpaper
+    r.delete('/custom/:id', async (req, res) => {
+        try {
+            const removed = await deleteCustomWallpaper(String(req.params.id || ''));
+            res.json({ ok: true, removed });
+        } catch (err) {
+            res.status(400).json({ ok: false, error: err?.message || '删除壁纸失败' });
+        }
+    });
+
+    // Serve user-uploaded custom wallpaper full HD WebP
+    r.get('/custom/:id', async (req, res) => {
+        const paths = getCustomWallpaperPaths(String(req.params.id || ''));
+        if (!paths) return res.status(400).end();
+        try {
+            await fs.promises.access(paths.imagePath);
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+            return res.sendFile(paths.imagePath);
+        } catch {
+            return res.status(404).end();
+        }
+    });
+
+    // Serve lightweight 360px thumbnail for user-uploaded custom wallpaper
+    r.get('/custom-thumb/:id', async (req, res) => {
+        const paths = getCustomWallpaperPaths(String(req.params.id || ''));
+        if (!paths) return res.status(400).end();
+        try {
+            await fs.promises.access(paths.thumbPath);
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+            return res.sendFile(paths.thumbPath);
+        } catch {
+            try {
+                await fs.promises.access(paths.imagePath);
+                res.setHeader('Cache-Control', 'public, max-age=604800');
+                return res.sendFile(paths.imagePath);
+            } catch {
+                return res.status(404).end();
+            }
+        }
+    });
+
+    // Return lightweight static WebP thumbnail preview for PC workshop picker grid
     r.get('/preview/:id', async (req, res) => {
         const id = String(req.params.id || '');
         const found = await findWorkshopDirForId(id);
@@ -78,7 +160,7 @@ export async function init(router) {
         }
     });
 
-    // Return crisp 1080p HD extracted/composited WebP image for any workshop item
+    // Return crisp 1080p HD extracted/composited WebP image for any PC workshop item
     r.get('/hd/:id', async (req, res) => {
         const id = String(req.params.id || '');
         const found = await findWorkshopDirForId(id);
@@ -145,8 +227,8 @@ export async function init(router) {
         }
     });
 
-    // Optional: Ask Wallpaper Engine desktop app to switch to the same wallpaper (two-way sync)
-    r.post('/apply-desktop', (req, res) => {
+    // Optional: Ask Wallpaper Engine desktop app to switch to the same wallpaper (two-way sync, Windows only)
+    r.post('/apply-desktop', jsonSmall, (req, res) => {
         const id = String(req.body?.id || '');
         if (!/^\d+$/.test(id)) return res.status(400).json({ error: 'Invalid id' });
         const { weDir, workshopDir } = detectWallpaperEnginePaths();

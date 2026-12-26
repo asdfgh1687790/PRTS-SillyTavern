@@ -6,7 +6,10 @@ import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +39,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import java.io.BufferedOutputStream
@@ -46,12 +50,15 @@ import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
-    private lateinit var splashOverlay: LinearLayout
+    private lateinit var splashOverlay: FrameLayout
     private lateinit var statusText: TextView
+    private lateinit var subHintText: TextView
     private lateinit var progressBar: ProgressBar
     private lateinit var retryButton: Button
     private lateinit var errorDetailView: TextView
+    private lateinit var errorScroll: ScrollView
 
+    private val downloadBridge = AndroidDownloadBridge()
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var loadedRunId = -1
     private var lastBackPressMs = 0L
@@ -115,11 +122,12 @@ class MainActivity : AppCompatActivity() {
         root.addView(splashOverlay)
 
         setContentView(root)
+        applySystemBarTheme(isLightPaper = false)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (webView.visibility == View.VISIBLE) {
-                    // First try closing any open PRTS drawer/popover inside the page
+                    // Close open modal dialogs (Preset Stitcher), admire mode, popovers, or drawers before exiting
                     webView.evaluateJavascript(
                         """
                         (function() {
@@ -130,7 +138,12 @@ class MainActivity : AppCompatActivity() {
                             if (typeof window.__prtsCloseOverlays === 'function' && window.__prtsCloseOverlays()) {
                                 return 'closed';
                             }
-                            var pops = document.querySelectorAll('#ak-we-popover.is-open, #ak-proxy-popover.is-open, #ak-helper-popover.is-open, #ak-reader-popover.is-open, #ak-more-popover.is-open');
+                            var dlg = document.querySelector('dialog.popup[open]');
+                            if (dlg) {
+                                var btn = dlg.querySelector('.popup-button-cancel, .popup-button-ok, .popup-button-close');
+                                if (btn) { btn.click(); return 'closed'; }
+                            }
+                            var pops = document.querySelectorAll('#ak-we-popover.is-open, #ak-proxy-popover.is-open, #ak-helper-popover.is-open, #ak-reader-popover.is-open, #ak-more-popover.is-open, #ak-quick-switcher-popover.is-open, #ak-quick-console-popover.is-open');
                             if (pops.length > 0) {
                                 document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
                                 return 'closed';
@@ -165,7 +178,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        // Pause active video wallpapers on backgrounding to cut GPU/battery drain without stopping Node or generation.
+        // Pause active video wallpapers on backgrounding without freezing JS so streaming replies continue smoothly.
         if (::webView.isInitialized && webView.visibility == View.VISIBLE) {
             webView.evaluateJavascript("document.getElementById('ak-full-bg-video')?.pause?.();", null)
         }
@@ -186,81 +199,161 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildSplashOverlay(): LinearLayout {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(56, 72, 56, 72)
-            setBackgroundColor(Color.parseColor("#0C0E12"))
+    override fun onDestroy() {
+        downloadBridge.abortAll()
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = null
+        if (::webView.isInitialized) {
+            try {
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.removeJavascriptInterface("PrtsAndroidBridge")
+                webView.stopLoading()
+                webView.destroy()
+            } catch (_: Throwable) {
+            }
+        }
+        super.onDestroy()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun applySystemBarTheme(isLightPaper: Boolean) {
+        try {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = Color.parseColor(if (isLightPaper) "#F6F2E8" else "#0C0E12")
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.parseColor(if (isLightPaper) "#F3EEE4" else "#0B0D12")
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.isAppearanceLightStatusBars = isLightPaper
+            controller.isAppearanceLightNavigationBars = isLightPaper
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun buildSplashOverlay(): FrameLayout {
+        val wrapper = FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    Color.parseColor("#0D1118"),
+                    Color.parseColor("#111A22"),
+                    Color.parseColor("#0A0D12"),
+                ),
+            )
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT,
             )
         }
 
+        // Clean PRTS terminal status card (neutral aesthetic, user chooses custom background & character color accent inside app)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#EE10141C"))
+                setStroke(dp(1), Color.parseColor("#6642D6A4"))
+                cornerRadius = dp(6).toFloat()
+            }
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
+            ).apply {
+                setMargins(dp(22), dp(22), dp(22), dp(22))
+            }
+        }
+
         val badge = TextView(this).apply {
             text = "RHODES ISLAND // PRTS TERMINAL"
-            textSize = 11f
+            textSize = 10.5f
             setTextColor(Color.parseColor("#42D6A4"))
             letterSpacing = 0.16f
+            typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
         }
         val title = TextView(this).apply {
             text = "PRTS-SillyTavern"
-            textSize = 24f
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
-            setPadding(0, 12, 0, 20)
+            setPadding(0, dp(6), 0, dp(4))
             gravity = Gravity.CENTER
+        }
+        subHintText = TextView(this).apply {
+            text = "v${BuildConfig.VERSION_NAME} · 离线本地酒馆 + 内置反代 + 预设缝合工坊"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#9BA6B8"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(14))
         }
         statusText = TextView(this).apply {
             text = "正在初始化本地酒馆环境…"
-            textSize = 14f
-            setTextColor(Color.parseColor("#B8C1D0"))
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#E8ECF4"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 20)
+            setPadding(0, 0, 0, dp(10))
         }
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 10
             isIndeterminate = true
+            progressTintList = ColorStateList.valueOf(Color.parseColor("#42D6A4"))
+            indeterminateTintList = ColorStateList.valueOf(Color.parseColor("#42D6A4"))
+            progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#33FFFFFF"))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(6),
             )
         }
         errorDetailView = TextView(this).apply {
-            textSize = 11.5f
-            setTextColor(Color.parseColor("#F5A3A3"))
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#FCA5A5"))
             visibility = View.GONE
-            setPadding(0, 24, 0, 16)
+            setPadding(0, dp(12), 0, dp(8))
         }
-        val errorScroll = ScrollView(this).apply {
+        errorScroll = ScrollView(this).apply {
+            visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                0f,
+                dp(160),
             )
             addView(errorDetailView)
         }
         retryButton = Button(this).apply {
             text = "重新启动服务"
             visibility = View.GONE
-            setBackgroundColor(Color.parseColor("#1D2632"))
-            setTextColor(Color.parseColor("#42D6A4"))
+            setTextColor(Color.parseColor("#0B1015"))
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#42D6A4"))
+                cornerRadius = dp(4).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(42),
+            ).apply {
+                topMargin = dp(10)
+            }
             setOnClickListener {
                 errorDetailView.visibility = View.GONE
+                errorScroll.visibility = View.GONE
                 visibility = View.GONE
                 ServerService.start(this@MainActivity)
             }
         }
 
-        container.addView(badge)
-        container.addView(title)
-        container.addView(statusText)
-        container.addView(progressBar)
-        container.addView(errorScroll)
-        container.addView(retryButton)
-        return container
+        card.addView(badge)
+        card.addView(title)
+        card.addView(subHintText)
+        card.addView(statusText)
+        card.addView(progressBar)
+        card.addView(errorScroll)
+        card.addView(retryButton)
+        wrapper.addView(card)
+        return wrapper
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -282,9 +375,11 @@ class MainActivity : AppCompatActivity() {
             displayZoomControls = false
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
+            cacheMode = WebSettings.LOAD_DEFAULT
         }
+        wv.overScrollMode = View.OVER_SCROLL_NEVER
 
-        wv.addJavascriptInterface(AndroidDownloadBridge(), "PrtsAndroidBridge")
+        wv.addJavascriptInterface(downloadBridge, "PrtsAndroidBridge")
 
         wv.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -337,7 +432,6 @@ class MainActivity : AppCompatActivity() {
                 isUserGesture: Boolean,
                 resultMsg: android.os.Message?,
             ): Boolean {
-                // Handle window.open(...) for Robin2API / AutoClaw2API management consoles
                 val href = view?.hitTestResult?.extra
                 if (!href.isNullOrBlank()) {
                     try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(href))) } catch (_: Throwable) {}
@@ -367,7 +461,6 @@ class MainActivity : AppCompatActivity() {
                 val safeName = filename.replace("\\", "\\\\").replace("'", "\\'")
                 val safeMime = (mimeType ?: "application/octet-stream").replace("'", "")
                 val safeUrl = url.replace("'", "")
-                // Stream blob in 256KB chunks across JS bridge so large backups/exports never OOM WebView or JVM heap.
                 wv.evaluateJavascript(
                     """
                     (async function() {
@@ -438,6 +531,7 @@ class MainActivity : AppCompatActivity() {
                         splashOverlay.visibility = View.VISIBLE
                         retryButton.visibility = View.GONE
                         errorDetailView.visibility = View.GONE
+                        errorScroll.visibility = View.GONE
                         statusText.text = st.message
                         progressBar.visibility = View.VISIBLE
                         progressBar.isIndeterminate = st.progress <= 5
@@ -446,7 +540,9 @@ class MainActivity : AppCompatActivity() {
                     ServerController.State.Starting -> {
                         splashOverlay.visibility = View.VISIBLE
                         retryButton.visibility = View.GONE
-                        statusText.text = "正在启动本地 PRTS-SillyTavern 引擎…"
+                        errorDetailView.visibility = View.GONE
+                        errorScroll.visibility = View.GONE
+                        statusText.text = "正在拉起本地 PRTS-SillyTavern 引擎…"
                         progressBar.visibility = View.VISIBLE
                         progressBar.isIndeterminate = true
                     }
@@ -465,6 +561,7 @@ class MainActivity : AppCompatActivity() {
                         statusText.text = "启动遇到问题"
                         errorDetailView.text = st.message
                         errorDetailView.visibility = View.VISIBLE
+                        errorScroll.visibility = View.VISIBLE
                         retryButton.visibility = View.VISIBLE
                     }
                     ServerController.State.Stopped -> {
@@ -487,6 +584,17 @@ class MainActivity : AppCompatActivity() {
 
     inner class AndroidDownloadBridge {
         private val activeDownloads = ConcurrentHashMap<String, ActiveDownload>()
+
+        fun abortAll() {
+            for (id in activeDownloads.keys.toList()) {
+                abortChunkedSave(id)
+            }
+        }
+
+        @JavascriptInterface
+        fun setThemeMode(isLightPaper: Boolean) {
+            runOnUiThread { applySystemBarTheme(isLightPaper) }
+        }
 
         private fun openDownloadTarget(filename: String, mimeType: String): ActiveDownload {
             val safeName = filename.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "prts-export.bin" }

@@ -11,8 +11,8 @@ android {
         applicationId = "com.prts.sillytavern"
         minSdk = 24
         targetSdk = 35
-        versionCode = 230
-        versionName = "2.3.0"
+        versionCode = 231
+        versionName = "2.3.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

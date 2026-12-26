@@ -16,6 +16,7 @@ class PrtsPaths(context: Context) {
     val serverLog = File(errorLogDir, "安卓服务运行.log")
     val prevServerLog = File(errorLogDir, "安卓服务运行.old.log")
     val tmp = File(context.cacheDir, "tmp")
+    val nodeCompileCache = File(context.cacheDir, "node-compile-cache")
 
     val nativeDir = File(context.applicationInfo.nativeLibraryDir)
     val nodeBin = File(nativeDir, "libnode.so")

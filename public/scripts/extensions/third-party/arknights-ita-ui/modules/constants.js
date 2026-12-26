@@ -49,6 +49,8 @@ export const DEFAULT_SETTINGS = {
     weWallpaperId: '',
     weVideoPlay: true,
     weFilterArknights: true,
+    bgFocus: 'auto',
+    accentTheme: 'dusk',
     hoverActions: true,
     hideFloaters: true,
     collapseQr: true,

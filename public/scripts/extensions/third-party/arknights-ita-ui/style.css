@@ -240,6 +240,42 @@ body.ak-theme-on[data-ak-reading="paper-warm"] {
     --ak-accent-tint: rgba(30, 143, 107, 0.16);
 }
 
+/* 三角色界面主色调主题（独立于自定义背景图：夕·墨青 / 空弦·绯金 / 寒芒克洛丝·晴蓝） */
+body.ak-theme-on[data-ak-accent="dusk"] {
+    --ak-accent: #42d6a4;
+    --ak-accent-tint: rgba(66, 214, 164, 0.18);
+    --ak-quote: #f7d08a;
+}
+
+body.ak-theme-on[data-ak-accent="archetto"] {
+    --ak-accent: #f09c5a;
+    --ak-accent-tint: rgba(240, 156, 90, 0.19);
+    --ak-quote: #f8b38c;
+}
+
+body.ak-theme-on[data-ak-accent="kroos"] {
+    --ak-accent: #6ec4f8;
+    --ak-accent-tint: rgba(110, 196, 248, 0.19);
+    --ak-quote: #f3d47d;
+}
+
+body.ak-theme-on[data-ak-reading="paper-warm"][data-ak-accent="dusk"] {
+    --ak-accent: #1e8f6b;
+    --ak-accent-tint: rgba(30, 143, 107, 0.16);
+}
+
+body.ak-theme-on[data-ak-reading="paper-warm"][data-ak-accent="archetto"] {
+    --ak-accent: #c4572c;
+    --ak-accent-tint: rgba(196, 87, 44, 0.15);
+    --ak-quote: #a83c18;
+}
+
+body.ak-theme-on[data-ak-reading="paper-warm"][data-ak-accent="kroos"] {
+    --ak-accent: #2573b8;
+    --ak-accent-tint: rgba(37, 115, 184, 0.15);
+    --ak-quote: #8c5a14;
+}
+
 /* ============================================================================
    全屏 100% 锐利小红车舞台（支持 4K 静图 + 原生高清 MP4 动态壁纸）
    ============================================================================ */
@@ -276,16 +312,38 @@ body.ak-theme-on #ak-full-bg {
     display: block;
 }
 
-/* 极轻纯色护眼幕布（零模糊开销），赏图模式 (Alt+G) 瞬间变全透明 */
+#ak-full-bg[data-media="none"] {
+    background:
+        radial-gradient(circle at 20% 18%, var(--ak-accent-tint), transparent 52%),
+        linear-gradient(160deg, #0d1016 0%, #121721 52%, #0b0e13 100%);
+}
+
+body.ak-theme-on[data-ak-reading="slate-soft"] #ak-full-bg[data-media="none"] {
+    background:
+        radial-gradient(circle at 20% 18%, var(--ak-accent-tint), transparent 52%),
+        linear-gradient(160deg, #1b2029 0%, #232a36 52%, #181d26 100%);
+}
+
+body.ak-theme-on[data-ak-reading="paper-warm"] #ak-full-bg[data-media="none"] {
+    background:
+        radial-gradient(circle at 20% 18%, var(--ak-accent-tint), transparent 56%),
+        linear-gradient(160deg, #f3ede0 0%, #ebe3d3 100%);
+}
+
+/* 极轻纯色 + 顶底柔和暗角护眼幕布（零模糊开销，让顶栏/底栏与壁纸自然融合），赏图模式 (Alt+G) 瞬间变全透明 */
 #ak-full-bg-veil {
     position: absolute;
     inset: 0;
-    background: rgba(8, 10, 14, var(--ak-bg-dim, 0.22));
+    background:
+        linear-gradient(180deg, rgba(8, 10, 14, 0.42) 0%, rgba(8, 10, 14, 0.04) 22%, rgba(8, 10, 14, 0.04) 76%, rgba(8, 10, 14, 0.56) 100%),
+        rgba(8, 10, 14, var(--ak-bg-dim, 0.22));
     z-index: 2;
 }
 
 body.ak-theme-on[data-ak-reading="paper-warm"] #ak-full-bg-veil {
-    background: rgba(248, 244, 234, calc(var(--ak-bg-dim, 0.22) * 0.45));
+    background:
+        linear-gradient(180deg, rgba(248, 244, 234, 0.36) 0%, rgba(248, 244, 234, 0.05) 24%, rgba(248, 244, 234, 0.05) 78%, rgba(248, 244, 234, 0.48) 100%),
+        rgba(248, 244, 234, calc(var(--ak-bg-dim, 0.22) * 0.45));
 }
 
 body.ak-theme-on.ak-admire-mode #ak-full-bg-veil {
@@ -540,6 +598,24 @@ body.ak-theme-on.ak-drawer-open #ak-drawer-scrim {
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
+}
+
+.ak-we-focus-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: #b4bece;
+}
+
+.ak-we-focus-row > span {
+    flex-shrink: 0;
+}
+
+.ak-we-del-btn:hover {
+    border-color: #ef5350 !important;
+    color: #fca5a5 !important;
+    background: rgba(239, 83, 80, 0.16) !important;
 }
 
 .ak-we-tool-btn {
@@ -1859,8 +1935,25 @@ body.ak-theme-on #chat {
 
     body.ak-theme-on #ak-reader-bar .ak-bar-pill {
         height: 30px;
-        padding: 0 8px;
+        padding: 0 7px;
         font-size: 11.5px;
+    }
+
+    /* 手机窄屏顶栏防右侧裁切：排版/控制台保留高辨识图标，把宽度留给角色标题与 API 状态胶囊 */
+    body.ak-theme-on #ak-reader-bar #ak-btn-typography span,
+    body.ak-theme-on #ak-reader-bar #ak-btn-open-cfg span {
+        display: none !important;
+    }
+
+    body.ak-theme-on #ak-reader-bar #ak-btn-typography,
+    body.ak-theme-on #ak-reader-bar #ak-btn-open-cfg {
+        width: 30px;
+        padding: 0 !important;
+        justify-content: center;
+    }
+
+    body.ak-theme-on #ak-reader-bar #ak-bar-api-pill .ak-api-pill-text {
+        max-width: 78px;
     }
 
     /* 主阅读舞台：占满顶栏与底栏之间全部可用空间 */
@@ -1960,6 +2053,15 @@ body.ak-theme-on #chat {
     body.ak-theme-on .ak-set-grid-2,
     body.ak-theme-on .ak-check-grid {
         grid-template-columns: 1fr !important;
+    }
+
+    /* 移动端壁纸画廊：竖版封面更贴合手机壁纸比例，且不遮挡人物脸部 */
+    body.ak-theme-on #ak-we-popover .ak-we-thumb-wrap {
+        height: 146px;
+    }
+
+    body.ak-theme-on #ak-we-popover .ak-we-thumb-wrap img {
+        object-position: center 20%;
     }
 
     /* 移动端设置面板底部留白，防止被底栏挡住 */

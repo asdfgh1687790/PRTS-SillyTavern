@@ -58,6 +58,9 @@ function syncReaderPopoverState(cfg) {
         const node = document.getElementById(id);
         if (node) node.textContent = text;
     };
+    pop.querySelectorAll('[data-pop-accent]').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.popAccent === (cfg.accentTheme || 'dusk'));
+    });
     pop.querySelectorAll('[data-pop-theme]').forEach((b) => {
         b.classList.toggle('is-active', b.dataset.popTheme === cfg.readingTheme);
     });
@@ -89,6 +92,19 @@ function applyState() {
 
     body.dataset.akReading = cfg.readingTheme || 'ink-dark';
     body.dataset.akFont = cfg.readingFont || 'system-serif';
+    const accentKey = ['dusk', 'archetto', 'kroos'].includes(cfg.accentTheme) ? cfg.accentTheme : 'dusk';
+    body.dataset.akAccent = accentKey;
+
+    const railIcon = document.getElementById('ak-rail-avatar');
+    if (railIcon) {
+        const iconMap = {
+            dusk: '/arknights-ita/assets/dusk_icon.webp',
+            archetto: '/arknights-ita/assets/archetto_icon.webp',
+            kroos: '/arknights-ita/assets/kroos_icon.webp',
+        };
+        const targetIcon = iconMap[accentKey] || iconMap.dusk;
+        if (railIcon.getAttribute('src') !== targetIcon) railIcon.setAttribute('src', targetIcon);
+    }
 
     const fs = Math.min(22, Math.max(14, Number(cfg.fontSize) || 17));
     const lh = Math.min(2.2, Math.max(1.55, Number(cfg.lineHeight) || 1.9));
@@ -112,6 +128,9 @@ function applyState() {
     applyNativePerformanceTuning(cfg);
     updateReaderHeader();
     syncRailActiveStates();
+    try {
+        window.PrtsAndroidBridge?.setThemeMode?.(cfg.readingTheme === 'paper-warm');
+    } catch { /* non-Android host */ }
 }
 
 /** Lazily mounts typography popover on first open. */
@@ -121,6 +140,14 @@ function ensureReaderPopover() {
     pop = document.createElement('div');
     pop.id = 'ak-reader-popover';
     pop.innerHTML = `
+        <div class="ak-pop-row">
+            <span>角色主色</span>
+            <div class="ak-pop-seg">
+                <button type="button" data-pop-accent="dusk">夕·墨青</button>
+                <button type="button" data-pop-accent="archetto">空弦·绯金</button>
+                <button type="button" data-pop-accent="kroos">克洛丝·晴蓝</button>
+            </div>
+        </div>
         <div class="ak-pop-row">
             <span>一键场景</span>
             <div class="ak-pop-seg">
@@ -198,7 +225,10 @@ function ensureReaderPopover() {
         const btn = e.target instanceof Element ? e.target.closest('button') : null;
         if (!btn) return;
         const cfg = getSettings();
-        if (btn.dataset.popScene) {
+        if (btn.dataset.popAccent) {
+            cfg.accentTheme = btn.dataset.popAccent;
+            window.toastr?.success?.(`已切换界面主色调：${btn.textContent}`);
+        } else if (btn.dataset.popScene) {
             if (btn.dataset.popScene === 'night') {
                 Object.assign(cfg, { readingTheme: 'ink-dark', readingFont: 'system-serif', fontSize: 17, lineHeight: 1.9, cardOpacity: 80, bgDim: 28, readerWidth: 840 });
             } else if (btn.dataset.popScene === 'book') {
@@ -505,6 +535,11 @@ function ensureDesktopShell() {
         });
 
         window.__prtsCloseOverlays = () => {
+            const openDialog = document.querySelector('dialog.popup.ps-popup-dialog[open], dialog.popup[open]');
+            if (openDialog) {
+                openDialog.querySelector('.popup-button-cancel, .popup-button-ok, .popup-button-close')?.click();
+                return true;
+            }
             const hadOpenPopover = Boolean(document.querySelector('#ak-we-popover.is-open, #ak-proxy-popover.is-open, #ak-helper-popover.is-open, #ak-reader-popover.is-open, #ak-more-popover.is-open, #ak-quick-switcher-popover.is-open, #ak-quick-console-popover.is-open'));
             const hadOpenDrawer = Boolean(document.querySelector('#top-settings-holder .drawer-content.openDrawer'));
             if (hadOpenPopover) closePopovers();
@@ -604,6 +639,7 @@ function ensureDesktopShell() {
             setTimeout(() => {
                 baselineViewportH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
                 syncMobileKeyboard();
+                applyWallpaperMedia();
             }, 300);
         });
         let resizeTimer = null;
@@ -613,6 +649,7 @@ function ensureDesktopShell() {
                 if (!isMobileViewport()) baselineViewportH = window.innerHeight;
                 syncMobileKeyboard();
                 document.body.classList.toggle('ak-mobile-mode', isMobileViewport());
+                applyWallpaperMedia();
             }, 100);
         }, { passive: true });
         document.body.classList.toggle('ak-mobile-mode', isMobileViewport());

@@ -264,6 +264,7 @@ test('arknights-ita-ui modular ES graph & hot-updater whitelist integrity', asyn
         'plugins/wallpaper-engine-bridge/index.mjs',
         'plugins/wallpaper-engine-bridge/pkg-extractor.mjs',
         'plugins/wallpaper-engine-bridge/workshop-scanner.mjs',
+        'plugins/wallpaper-engine-bridge/custom-gallery.mjs',
         'plugins/prts-error-logger/index.mjs',
         'plugins/prts-error-logger/log-store.mjs',
         'plugins/prts-error-logger/telemetry-client.mjs',
