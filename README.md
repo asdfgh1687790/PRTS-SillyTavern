@@ -33,7 +33,7 @@
 
 ---
 
-## v2.3.1 核心特性一览
+## v2.3.2 核心特性一览
 
 ### 1. 内置「预设切片与缝合工坊」（系统自带 · 启动零开销）
 - 左侧栏新增 **「缝合」** 入口（首次点击按需加载，不拖慢启动速度）。
@@ -64,12 +64,12 @@
 ## 快速开始
 
 ### 方式一：Windows 电脑完整便携包（免装 Node，解压即用）
-1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 **`PRTS-SillyTavern-v2.3.1.zip`** 并解压到无空格路径；
+1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 **`PRTS-SillyTavern-v2.3.2.zip`** 并解压到无空格路径；
 2. 双击 **`启动PRTS-SillyTavern.bat`** 即可启动独立桌面窗口（已内置 Node v24 运行时 + 全套依赖 + 双反代引擎）；
 3. 局域网手机同 Wi-Fi 访问请双击 **`手机局域网连接PRTS.bat`**。
 
 ### 方式二：安卓独立软件（APK 直接安装，免 Termux）
-1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 **`PRTS-SillyTavern-v2.3.1-android-arm64.apk`** 安装到手机；
+1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 **`PRTS-SillyTavern-v2.3.2-android-arm64.apk`** 安装到手机；
 2. 首次打开自动解压核心环境（约 20–40 秒），完成后直接进入手机端底部导航界面；
 3. 点底栏 **「反代」** 可直接在手机本机启停内置反代，点 **「连接」** 即可开聊。
 

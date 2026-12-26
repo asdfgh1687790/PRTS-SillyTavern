@@ -3,7 +3,6 @@ import fs from 'node:fs';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
-import { CheckRepoActions, default as simpleGit } from 'simple-git';
 
 import { PUBLIC_DIRECTORIES } from '../constants.js';
 import { color, getConfigValue, isValidUrl } from '../util.js';
@@ -12,55 +11,150 @@ import { createGitClient } from '../git/client.js';
 const gitBackend = getConfigValue('git.backend', 'auto');
 
 /**
- * @type {Partial<import('simple-git').SimpleGitOptions>}
- */
-const OPTIONS = Object.freeze({ timeout: { block: 5 * 60 * 1000 } });
-
-/**
- * This function extracts the extension information from the manifest file.
- * @param {string} extensionPath - The path of the extension folder
- * @returns {Promise<Object>} - Returns the manifest data as an object
+ * Extracts the extension manifest JSON from a directory.
+ * @param {string} extensionPath
+ * @returns {Promise<Object>}
  */
 async function getManifest(extensionPath) {
     const manifestPath = path.join(extensionPath, 'manifest.json');
-
-    // Check if manifest.json exists
     if (!fs.existsSync(manifestPath)) {
         throw new Error(`Manifest file not found at ${manifestPath}`);
     }
-
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    return manifest;
+    return JSON.parse(await fs.promises.readFile(manifestPath, 'utf8'));
 }
 
 /**
- * This function checks if the local repository is up-to-date with the remote repository.
- * @param {string} extensionPath - The path of the extension folder
- * @returns {Promise<Object>} - Returns the extension information as an object
+ * Returns candidate cloneable Git URLs for a pre-bundled non-git extension.
+ * For JS-Slash-Runner, prefers its official GitLab mirror (fast & reachable in China) before GitHub.
+ * @param {string} extensionPath
+ * @returns {Promise<string[]>}
  */
-async function checkIfRepoIsUpToDate(extensionPath) {
-    const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
-    await git.fetch('origin');
-    const currentBranch = await git.branch();
-    const currentCommitHash = await git.revparse(['HEAD']);
-    const log = await git.log({
-        from: currentCommitHash,
-        to: `origin/${currentBranch.current}`,
-    });
+export async function resolveFallbackGitUrls(extensionPath) {
+    const urls = [];
+    const pushUnique = (u) => { if (u && !urls.includes(u)) urls.push(u); };
+    try {
+        const manifest = await getManifest(extensionPath);
+        const home = typeof manifest?.homePage === 'string' ? manifest.homePage.trim() : '';
+        if (home && isValidUrl(home)) {
+            const parsed = new URL(home);
+            if (['http:', 'https:'].includes(parsed.protocol)
+                && /(github\.com|gitlab\.com|gitgud\.io|codeberg\.org|gitee\.com)$/i.test(parsed.hostname)) {
+                const parts = parsed.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+                if (parts.length >= 2) {
+                    const cleanRepo = `${parsed.origin}/${parts[0]}/${parts[1].replace(/\.git$/i, '')}`;
+                    // JS-Slash-Runner official updater uses GitLab; prefer it first to avoid GitHub timeouts in CN
+                    if (/\/N0VI028\/JS-Slash-Runner$/i.test(cleanRepo)) {
+                        pushUnique('https://gitlab.com/novi028/JS-Slash-Runner');
+                    }
+                    pushUnique(cleanRepo);
+                }
+            }
+        }
+    } catch { /* ignore */ }
+    return urls;
+}
 
-    // Fetch remote repository information
-    const remotes = await git.getRemotes(true);
-    if (remotes.length === 0) {
-        return {
-            isUpToDate: true,
-            remoteUrl: '',
-        };
+export async function resolveFallbackGitUrl(extensionPath) {
+    const urls = await resolveFallbackGitUrls(extensionPath);
+    return urls[0] || null;
+}
+
+/**
+ * Safely replaces a non-git bundled extension directory with a fresh shallow git clone
+ * using a staging directory + backup rollback so a failed network clone never wipes the existing extension.
+ * Accepts a single URL or an ordered list of fallback mirror URLs.
+ * @param {import('../git/client.js').GitClient} gitClient
+ * @param {string | string[]} repoUrls
+ * @param {string} extensionPath
+ * @param {{ branch?: string }} [options]
+ * @returns {Promise<{ shortCommitHash: string, isUpToDate: boolean, remoteUrl: string, manifest: object }>}
+ */
+export async function replaceNonGitExtensionWithClone(gitClient, repoUrls, extensionPath, options = {}) {
+    const candidates = Array.isArray(repoUrls) ? repoUrls : [repoUrls];
+    const parentDir = path.dirname(extensionPath);
+    const baseName = path.basename(extensionPath);
+    const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const stagingPath = path.join(parentDir, `.${baseName}.updating_${stamp}`);
+    const backupPath = path.join(parentDir, `.${baseName}.backup_${stamp}`);
+
+    let lastErr = null;
+    let chosenUrl = '';
+    for (const candidateUrl of candidates) {
+        if (!candidateUrl) continue;
+        await fs.promises.rm(stagingPath, { recursive: true, force: true }).catch(() => {});
+        try {
+            const cloneOpts = { depth: 1 };
+            if (options.branch) cloneOpts.branch = options.branch;
+            await gitClient.clone(candidateUrl, stagingPath, cloneOpts);
+            chosenUrl = candidateUrl;
+            lastErr = null;
+            break;
+        } catch (err) {
+            lastErr = err;
+            await fs.promises.rm(stagingPath, { recursive: true, force: true }).catch(() => {});
+        }
+    }
+    if (lastErr || !chosenUrl) {
+        throw lastErr || new Error('Failed to clone extension repository');
     }
 
-    return {
-        isUpToDate: log.total === 0,
-        remoteUrl: remotes[0].refs.fetch, // URL of the remote repository
-    };
+    try {
+        const manifest = await getManifest(stagingPath);
+        if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+            throw new Error('Cloned repository does not contain a valid manifest.json');
+        }
+
+        // Atomic swap with rollback protection
+        if (fs.existsSync(extensionPath)) {
+            await fs.promises.rename(extensionPath, backupPath);
+        }
+        try {
+            await fs.promises.rename(stagingPath, extensionPath);
+        } catch (swapErr) {
+            if (fs.existsSync(backupPath) && !fs.existsSync(extensionPath)) {
+                await fs.promises.rename(backupPath, extensionPath).catch(() => {});
+            }
+            throw swapErr;
+        }
+        await fs.promises.rm(backupPath, { recursive: true, force: true }).catch(() => {});
+
+        const ver = await gitClient.getVersion(extensionPath).catch(() => ({
+            currentCommitHash: '',
+            remoteUrl: chosenUrl,
+        }));
+        return {
+            shortCommitHash: (ver.currentCommitHash || 'latest').slice(0, 7),
+            isUpToDate: false,
+            remoteUrl: ver.remoteUrl || chosenUrl,
+            manifest,
+        };
+    } catch (err) {
+        await fs.promises.rm(stagingPath, { recursive: true, force: true }).catch(() => {});
+        throw err;
+    }
+}
+
+/**
+ * Resolves the target directory for an extension operation.
+ * If the caller requests one scope (local/global) and the folder only exists in the other
+ * (and the user is admin), gracefully falls back to the actual location so delete/update
+ * never fails with a confusing 404 or leaves a shadow copy behind.
+ */
+function resolveExistingExtensionPath(request, extensionNameSanitized, preferGlobal) {
+    const globalPath = path.join(PUBLIC_DIRECTORIES.globalExtensions, extensionNameSanitized);
+    const localPath = path.join(request.user.directories.extensions, extensionNameSanitized);
+    const primary = preferGlobal ? globalPath : localPath;
+    if (fs.existsSync(primary)) {
+        return { extensionPath: primary, isGlobal: Boolean(preferGlobal) };
+    }
+    const fallback = preferGlobal ? localPath : globalPath;
+    if (fs.existsSync(fallback)) {
+        if (!preferGlobal && !request.user.profile.admin) {
+            return { extensionPath: primary, isGlobal: Boolean(preferGlobal) };
+        }
+        return { extensionPath: fallback, isGlobal: !preferGlobal };
+    }
+    return { extensionPath: primary, isGlobal: Boolean(preferGlobal) };
 }
 
 export const router = express.Router();
@@ -81,13 +175,7 @@ export const extensionsEnabledFeatureGuard = (_, response, next) => {
 router.use(extensionsEnabledFeatureGuard);
 
 /**
- * HTTP POST handler function to clone a git repository from a provided URL, read the extension manifest,
- * and return extension information and path.
- *
- * @param {Object} request - HTTP Request object, expects a JSON body with a 'url' property.
- * @param {Object} response - HTTP Response object used to respond to the HTTP request.
- *
- * @returns {void}
+ * HTTP POST handler function to clone a git repository from a provided URL.
  */
 router.post('/install', async (request, response) => {
     try {
@@ -109,13 +197,12 @@ router.post('/install', async (request, response) => {
 
         const git = createGitClient({ backend: gitBackend });
 
-        // make sure the third-party directory exists
         if (!fs.existsSync(path.join(request.user.directories.extensions))) {
-            fs.mkdirSync(path.join(request.user.directories.extensions));
+            fs.mkdirSync(path.join(request.user.directories.extensions), { recursive: true });
         }
 
         if (!fs.existsSync(PUBLIC_DIRECTORIES.globalExtensions)) {
-            fs.mkdirSync(PUBLIC_DIRECTORIES.globalExtensions);
+            fs.mkdirSync(PUBLIC_DIRECTORIES.globalExtensions, { recursive: true });
         }
 
         const basePath = global ? PUBLIC_DIRECTORIES.globalExtensions : request.user.directories.extensions;
@@ -128,7 +215,18 @@ router.post('/install', async (request, response) => {
         const folderName = path.basename(extensionPath);
 
         if (fs.existsSync(extensionPath)) {
-            return response.status(409).send(`Directory already exists at ${extensionPath}`);
+            if (!fs.existsSync(path.join(extensionPath, 'manifest.json'))) {
+                // Auto-clean broken leftover folder (no manifest)
+                await fs.promises.rm(extensionPath, { recursive: true, force: true });
+            } else if (!(await git.isRepoRoot(extensionPath))) {
+                // Pre-bundled non-git copy (e.g. bundled JS-Slash-Runner): safely replace in-place with fresh git clone instead of failing 409
+                const replaced = await replaceNonGitExtensionWithClone(git, parsedUrl.href, extensionPath, { branch });
+                const { version, author, display_name } = replaced.manifest;
+                console.info(`Pre-bundled non-git extension replaced with fresh clone at ${extensionPath}`);
+                return response.send({ version, author, display_name, extensionPath, folderName });
+            } else {
+                return response.status(409).send(`Directory already exists at ${extensionPath}`);
+            }
         }
 
         const cloneOptions = { depth: 1 };
@@ -156,15 +254,8 @@ router.post('/install', async (request, response) => {
 });
 
 /**
- * HTTP POST handler function to pull the latest updates from a git repository
- * based on the extension name provided in the request body. It returns the latest commit hash,
- * the path of the extension, the status of the repository (whether it's up-to-date or not),
- * and the remote URL of the repository.
- *
- * @param {Object} request - HTTP Request object, expects a JSON body with an 'extensionName' property.
- * @param {Object} response - HTTP Response object used to respond to the HTTP request.
- *
- * @returns {void}
+ * HTTP POST handler to pull the latest updates from a git repository (supports both system git and pure-JS isomorphic-git,
+ * plus safe in-place upgrade for pre-bundled non-git extensions whose manifest declares a Git homePage).
  */
 router.post('/update', async (request, response) => {
     try {
@@ -183,34 +274,41 @@ router.post('/update', async (request, response) => {
             return response.status(403).send('Forbidden: No permission to update global extensions.');
         }
 
-        const basePath = global ? PUBLIC_DIRECTORIES.globalExtensions : request.user.directories.extensions;
-        const extensionPath = path.join(basePath, extensionNameSanitized);
+        const { extensionPath, isGlobal } = resolveExistingExtensionPath(request, extensionNameSanitized, Boolean(global));
+        if (isGlobal && !request.user.profile.admin) {
+            return response.status(403).send('Forbidden: No permission to update global extensions.');
+        }
 
         if (!fs.existsSync(extensionPath)) {
             return response.status(404).send(`Directory does not exist at ${extensionPath}`);
         }
 
-        const { isUpToDate, remoteUrl } = await checkIfRepoIsUpToDate(extensionPath);
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
-        const isRepo = await git.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
+        const git = createGitClient({ backend: gitBackend });
+        const isRepo = await git.isRepoRoot(extensionPath);
         if (!isRepo) {
-            throw new Error(`Directory is not a Git repository at ${extensionPath}`);
+            const fallbackUrls = await resolveFallbackGitUrls(extensionPath);
+            if (fallbackUrls.length === 0) {
+                throw new Error(`Directory is not a Git repository at ${extensionPath}`);
+            }
+            console.info(`[Extensions] Upgrading non-git bundled extension ${extensionNameSanitized} via ${fallbackUrls[0]} (${git.backend})`);
+            const replaced = await replaceNonGitExtensionWithClone(git, fallbackUrls, extensionPath);
+            return response.send({
+                shortCommitHash: replaced.shortCommitHash,
+                isUpToDate: replaced.isUpToDate,
+                remoteUrl: replaced.remoteUrl,
+                extensionPath,
+            });
         }
-        const currentBranch = await git.branch();
-        if (!isUpToDate) {
-            await git.pull('origin', currentBranch.current);
-            console.info(`Extension has been updated at ${extensionPath}`);
-        } else {
-            console.info(`Extension is up to date at ${extensionPath}`);
-        }
-        await git.fetch('origin');
-        const fullCommitHash = await git.revparse(['HEAD']);
-        const shortCommitHash = fullCommitHash.slice(0, 7);
 
-        return response.send({ shortCommitHash, extensionPath, isUpToDate, remoteUrl });
+        const result = await git.pullUpdate(extensionPath);
+        console.info(result.isUpToDate
+            ? `Extension is up to date at ${extensionPath}`
+            : `Extension has been updated at ${extensionPath} (${result.shortCommitHash})`);
+
+        return response.send({ ...result, extensionPath });
     } catch (error) {
         console.error('Updating extension failed', error);
-        return response.status(500).send('Internal Server Error. Check the server logs for more details.');
+        return response.status(500).send(error?.message || 'Internal Server Error. Check the server logs for more details.');
     }
 });
 
@@ -231,31 +329,17 @@ router.post('/branches', async (request, response) => {
             return response.status(403).send('Forbidden: No permission to list branches of global extensions.');
         }
 
-        const basePath = global ? PUBLIC_DIRECTORIES.globalExtensions : request.user.directories.extensions;
-        const extensionPath = path.join(basePath, extensionNameSanitized);
+        const { extensionPath, isGlobal } = resolveExistingExtensionPath(request, extensionNameSanitized, Boolean(global));
+        if (isGlobal && !request.user.profile.admin) {
+            return response.status(403).send('Forbidden: No permission to list branches of global extensions.');
+        }
 
         if (!fs.existsSync(extensionPath)) {
             return response.status(404).send(`Directory does not exist at ${extensionPath}`);
         }
 
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
-        // Unshallow the repository if it is shallow
-        const isShallow = await git.revparse(['--is-shallow-repository']) === 'true';
-        if (isShallow) {
-            console.info(`Unshallowing the repository at ${extensionPath}`);
-            await git.fetch('origin', ['--unshallow']);
-        }
-
-        // Fetch all branches
-        await git.remote(['set-branches', 'origin', '*']);
-        await git.fetch('origin');
-        const localBranches = await git.branchLocal();
-        const remoteBranches = await git.branch(['-r', '--list', 'origin/*']);
-        const result = [
-            ...Object.values(localBranches.branches),
-            ...Object.values(remoteBranches.branches),
-        ].map(b => ({ current: b.current, commit: b.commit, name: b.name, label: b.label }));
-
+        const git = createGitClient({ backend: gitBackend });
+        const result = await git.listBranches(extensionPath);
         return response.send(result);
     } catch (error) {
         console.error('Getting branches failed', error);
@@ -280,47 +364,23 @@ router.post('/switch', async (request, response) => {
             return response.status(403).send('Forbidden: No permission to switch branches of global extensions.');
         }
 
-        const basePath = global ? PUBLIC_DIRECTORIES.globalExtensions : request.user.directories.extensions;
-        const extensionPath = path.join(basePath, extensionNameSanitized);
+        const { extensionPath, isGlobal } = resolveExistingExtensionPath(request, extensionNameSanitized, Boolean(global));
+        if (isGlobal && !request.user.profile.admin) {
+            return response.status(403).send('Forbidden: No permission to switch branches of global extensions.');
+        }
 
         if (!fs.existsSync(extensionPath)) {
             return response.status(404).send(`Directory does not exist at ${extensionPath}`);
         }
 
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
-        const branches = await git.branchLocal();
-
-        if (String(branch).startsWith('origin/')) {
-            const localBranch = branch.replace('origin/', '');
-            if (branches.all.includes(localBranch)) {
-                console.info(`Branch ${localBranch} already exists locally, checking it out`);
-                await git.checkout(localBranch);
-                return response.sendStatus(204);
-            }
-
-            console.info(`Branch ${localBranch} does not exist locally, creating it from ${branch}`);
-            await git.checkoutBranch(localBranch, branch);
-            return response.sendStatus(204);
-        }
-
-        if (!branches.all.includes(branch)) {
-            console.error(`Branch ${branch} does not exist locally`);
-            return response.status(404).send(`Branch ${branch} does not exist locally`);
-        }
-
-        // Check if the branch is already checked out
-        const currentBranch = await git.branch();
-        if (currentBranch.current === branch) {
-            console.info(`Branch ${branch} is already checked out`);
-            return response.sendStatus(204);
-        }
-
-        // Checkout the branch
-        await git.checkout(branch);
+        const git = createGitClient({ backend: gitBackend });
+        await git.switchBranch(extensionPath, branch);
         console.info(`Checked out branch ${branch} at ${extensionPath}`);
-
         return response.sendStatus(204);
     } catch (error) {
+        if (error?.statusCode === 404) {
+            return response.status(404).send(error.message);
+        }
         console.error('Switching branches failed', error);
         return response.status(500).send('Internal Server Error. Check the server logs for more details.');
     }
@@ -375,14 +435,7 @@ router.post('/move', async (request, response) => {
 });
 
 /**
- * HTTP POST handler function to get the current git commit hash and branch name for a given extension.
- * It checks whether the repository is up-to-date with the remote, and returns the status along with
- * the remote URL of the repository.
- *
- * @param {Object} request - HTTP Request object, expects a JSON body with an 'extensionName' property.
- * @param {Object} response - HTTP Response object used to respond to the HTTP request.
- *
- * @returns {void}
+ * HTTP POST handler to get the current git commit hash, branch, and update availability.
  */
 router.post('/version', async (request, response) => {
     try {
@@ -396,35 +449,39 @@ router.post('/version', async (request, response) => {
             return response.status(400).send('Bad Request: A valid extensionName is required in the request body.');
         }
 
-        const basePath = global ? PUBLIC_DIRECTORIES.globalExtensions : request.user.directories.extensions;
-        const extensionPath = path.join(basePath, extensionNameSanitized);
-
+        const { extensionPath } = resolveExistingExtensionPath(request, extensionNameSanitized, Boolean(global));
         if (!fs.existsSync(extensionPath)) {
             return response.status(404).send(`Directory does not exist at ${extensionPath}`);
         }
 
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
-        let currentCommitHash;
-        try {
-            const isRepo = await git.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
-            if (!isRepo) {
-                throw new Error(`Directory is not a Git repository at ${extensionPath}`);
-            }
-            currentCommitHash = await git.revparse(['HEAD']);
-        } catch (error) {
-            // it is not a git repo, or has no commits yet, or is a bare repo
-            // not possible to update it, most likely can't get the branch name either
-            return response.send({ currentBranchName: '', currentCommitHash: '', isUpToDate: true, remoteUrl: '' });
+        const git = createGitClient({ backend: gitBackend });
+        const isRepo = await git.isRepoRoot(extensionPath);
+        if (!isRepo) {
+            // If a pre-bundled extension (e.g. JS-Slash-Runner) has a Git homePage but no .git folder,
+            // report remoteUrl + isUpToDate: false so update/reinstall buttons actually work instead of falsely claiming "already up to date".
+            const fallbackUrl = await resolveFallbackGitUrl(extensionPath);
+            return response.send({
+                currentBranchName: '',
+                currentCommitHash: '',
+                isUpToDate: !fallbackUrl,
+                remoteUrl: fallbackUrl || '',
+            });
         }
 
-        const currentBranch = await git.branch();
-        // get only the working branch
-        const currentBranchName = currentBranch.current;
-        await git.fetch('origin');
-        console.debug(extensionNameSanitized, currentBranchName, currentCommitHash);
-        const { isUpToDate, remoteUrl } = await checkIfRepoIsUpToDate(extensionPath);
-
-        return response.send({ currentBranchName, currentCommitHash, isUpToDate, remoteUrl });
+        try {
+            const ver = await git.getVersion(extensionPath);
+            console.debug(extensionNameSanitized, ver.currentBranchName, ver.currentCommitHash);
+            return response.send(ver);
+        } catch (error) {
+            console.warn(`Could not query git status for ${extensionNameSanitized}:`, error?.message || error);
+            const fallbackUrl = await resolveFallbackGitUrl(extensionPath);
+            return response.send({
+                currentBranchName: '',
+                currentCommitHash: '',
+                isUpToDate: true,
+                remoteUrl: fallbackUrl || '',
+            });
+        }
     } catch (error) {
         console.error('Getting extension version failed', error);
         return response.status(500).send('Internal Server Error. Check the server logs for more details.');
@@ -432,12 +489,9 @@ router.post('/version', async (request, response) => {
 });
 
 /**
- * HTTP POST handler function to delete a git repository based on the extension name provided in the request body.
- *
- * @param {Object} request - HTTP Request object, expects a JSON body with a 'extensionName' property.
- * @param {Object} response - HTTP Response object used to respond to the HTTP request.
- *
- * @returns {void}
+ * HTTP POST handler to delete an extension directory safely.
+ * Uses `force: true` and handles local/global fallback cleanly so deleting an extension
+ * never leaves ghost directories behind that later trigger 409 "Directory already exists".
  */
 router.post('/delete', async (request, response) => {
     try {
@@ -456,15 +510,30 @@ router.post('/delete', async (request, response) => {
             return response.status(403).send('Forbidden: No permission to delete global extensions.');
         }
 
-        const basePath = global ? PUBLIC_DIRECTORIES.globalExtensions : request.user.directories.extensions;
-        const extensionPath = path.join(basePath, extensionNameSanitized);
+        const { extensionPath, isGlobal } = resolveExistingExtensionPath(request, extensionNameSanitized, Boolean(global));
+        if (isGlobal && !request.user.profile.admin) {
+            return response.status(403).send('Forbidden: No permission to delete global extensions.');
+        }
 
         if (!fs.existsSync(extensionPath)) {
             return response.status(404).send(`Directory does not exist at ${extensionPath}`);
         }
 
-        await fs.promises.rm(extensionPath, { recursive: true });
+        await fs.promises.rm(extensionPath, { recursive: true, force: true });
         console.info(`Extension has been deleted at ${extensionPath}`);
+
+        // In single-user mode, if a shadowed duplicate exists in the other scope (e.g. bundled global copy
+        // underneath a user-local copy), remove it too so the deleted extension doesn't immediately resurrect
+        // or trigger 409 "Directory already exists" when re-installing.
+        const multiUser = getConfigValue('enableUserAccounts', false, 'boolean');
+        if (!multiUser && request.user.profile.admin) {
+            const otherBase = isGlobal ? request.user.directories.extensions : PUBLIC_DIRECTORIES.globalExtensions;
+            const otherPath = path.join(otherBase, extensionNameSanitized);
+            if (otherPath !== extensionPath && fs.existsSync(otherPath)) {
+                await fs.promises.rm(otherPath, { recursive: true, force: true });
+                console.info(`Removed shadowed duplicate extension at ${otherPath}`);
+            }
+        }
 
         return response.send(`Extension has been deleted at ${extensionPath}`);
     } catch (error) {
@@ -479,21 +548,13 @@ router.post('/delete', async (request, response) => {
  */
 router.get('/discover', function (request, response) {
     if (!fs.existsSync(path.join(request.user.directories.extensions))) {
-        fs.mkdirSync(path.join(request.user.directories.extensions));
+        fs.mkdirSync(path.join(request.user.directories.extensions), { recursive: true });
     }
 
     if (!fs.existsSync(PUBLIC_DIRECTORIES.globalExtensions)) {
-        fs.mkdirSync(PUBLIC_DIRECTORIES.globalExtensions);
+        fs.mkdirSync(PUBLIC_DIRECTORIES.globalExtensions, { recursive: true });
     }
 
-    /**
-     * A directory without a manifest.json is not a usable extension: typically a leftover
-     * from a manual deletion (e.g. a locked .git directory on Windows). Listing it would
-     * make the client report a ghost extension and request its manifest in vain on every load.
-     * @param {string} parentDirectory Directory containing extension folders
-     * @param {string} folder Extension folder name
-     * @returns {boolean} Whether the folder contains a manifest
-     */
     const hasManifest = (parentDirectory, folder) => {
         const manifestExists = fs.existsSync(path.join(parentDirectory, folder, 'manifest.json'));
         if (!manifestExists) {
@@ -502,7 +563,6 @@ router.get('/discover', function (request, response) {
         return manifestExists;
     };
 
-    // Get all folders in system extensions folder, excluding third-party
     const builtInExtensions = fs
         .readdirSync(PUBLIC_DIRECTORIES.extensions)
         .filter(f => fs.statSync(path.join(PUBLIC_DIRECTORIES.extensions, f)).isDirectory())
@@ -510,15 +570,12 @@ router.get('/discover', function (request, response) {
         .filter(f => hasManifest(PUBLIC_DIRECTORIES.extensions, f))
         .map(f => ({ type: 'system', name: f }));
 
-    // Get all folders in local extensions folder
     const userExtensions = fs
         .readdirSync(path.join(request.user.directories.extensions))
         .filter(f => fs.statSync(path.join(request.user.directories.extensions, f)).isDirectory())
         .filter(f => hasManifest(request.user.directories.extensions, f))
         .map(f => ({ type: 'local', name: `third-party/${f}` }));
 
-    // Get all folders in global extensions folder
-    // In case of a conflict, the extension will be loaded from the user folder
     const globalExtensions = fs
         .readdirSync(PUBLIC_DIRECTORIES.globalExtensions)
         .filter(f => fs.statSync(path.join(PUBLIC_DIRECTORIES.globalExtensions, f)).isDirectory())
@@ -526,7 +583,6 @@ router.get('/discover', function (request, response) {
         .map(f => ({ type: 'global', name: `third-party/${f}` }))
         .filter(f => !userExtensions.some(e => e.name === f.name));
 
-    // Combine all extensions
     const allExtensions = [...builtInExtensions, ...userExtensions, ...globalExtensions];
     console.debug('Extensions available for', request.user.profile.handle, allExtensions);
 

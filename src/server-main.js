@@ -239,7 +239,7 @@ app.get('/login', loginPageMiddleware);
 const webpackMiddleware = getWebpackServeMiddleware();
 app.use(webpackMiddleware);
 app.use(userCssMiddleware);
-app.use(express.static(path.join(serverDirectory, 'public'), {
+const publicStaticMiddleware = express.static(path.join(serverDirectory, 'public'), {
     setHeaders: (res, filePath) => {
         const norm = filePath.replace(/\\/g, '/');
         if (/\/public\/(lib|webfonts|img|arknights-ita\/assets|arknights-ita\/pixiv)\//.test(norm)) {
@@ -248,7 +248,15 @@ app.use(express.static(path.join(serverDirectory, 'public'), {
             res.setHeader('Cache-Control', 'public, max-age=3600');
         }
     },
-}));
+});
+app.use((req, res, next) => {
+    // Always let userDataRouter handle /scripts/extensions/third-party/* so user-local updated extensions
+    // in data/<user>/extensions/ properly override pre-bundled copies in public/scripts/extensions/third-party/.
+    if (req.path.startsWith('/scripts/extensions/third-party/')) {
+        return next();
+    }
+    return publicStaticMiddleware(req, res, next);
+});
 
 // Public API
 app.use('/api/users', usersPublicRouter);

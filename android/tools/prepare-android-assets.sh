@@ -126,7 +126,7 @@ find "$STAGE/node_modules" -type d \( -name "test" -o -name "tests" -o -name "__
 )
 
 BUNDLE_VER="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)"
-echo "v2.3.1-${BUNDLE_VER}" > "$ASSETS_DIR/st-bundle.version"
+echo "v2.3.2-${BUNDLE_VER}" > "$ASSETS_DIR/st-bundle.version"
 
 echo "== Summary =="
 ls -lh "$JNI_DIR"

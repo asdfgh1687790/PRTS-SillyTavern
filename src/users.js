@@ -1100,6 +1100,7 @@ function createExtensionsRouteHandler(directoryFn) {
             }
             const existsLocal = fs.existsSync(localPath);
             if (existsLocal) {
+                res.setHeader('Cache-Control', 'no-cache');
                 return res.sendFile(filePath, { root: directory });
             }
 
@@ -1109,6 +1110,7 @@ function createExtensionsRouteHandler(directoryFn) {
             }
             const existsGlobal = fs.existsSync(globalPath);
             if (existsGlobal) {
+                res.setHeader('Cache-Control', 'no-cache');
                 return res.sendFile(filePath, { root: PUBLIC_DIRECTORIES.globalExtensions });
             }
 

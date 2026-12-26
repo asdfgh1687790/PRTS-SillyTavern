@@ -39,6 +39,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
@@ -105,6 +107,19 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
+        }
+
+        // Android 15 (targetSdk 35) enforces edge-to-edge by default.
+        // Apply status bar, display cutout, navigation bar, and IME insets to the root container so
+        // neither PRTS shell nor vanilla SillyTavern's top bar ever overlaps the phone status bar.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            val bottomInset = maxOf(bars.bottom, ime.bottom)
+            view.setPadding(bars.left, bars.top, bars.right, bottomInset)
+            WindowInsetsCompat.CONSUMED
         }
 
         webView = WebView(this).apply {
@@ -219,8 +234,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun applySystemBarTheme(isLightPaper: Boolean) {
         try {
+            val bgColor = Color.parseColor(if (isLightPaper) "#F6F2E8" else "#0C0E12")
+            findViewById<View>(android.R.id.content)?.setBackgroundColor(bgColor)
             @Suppress("DEPRECATION")
-            window.statusBarColor = Color.parseColor(if (isLightPaper) "#F6F2E8" else "#0C0E12")
+            window.statusBarColor = bgColor
             @Suppress("DEPRECATION")
             window.navigationBarColor = Color.parseColor(if (isLightPaper) "#F3EEE4" else "#0B0D12")
             val controller = WindowInsetsControllerCompat(window, window.decorView)

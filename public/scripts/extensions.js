@@ -1589,7 +1589,7 @@ export async function deleteExtension(extensionName, shouldClean = false) {
     await callExtensionHook(fullExtensionName, 'delete');
 
     try {
-        await fetch('/api/extensions/delete', {
+        const response = await fetch('/api/extensions/delete', {
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify({
@@ -1597,8 +1597,16 @@ export async function deleteExtension(extensionName, shouldClean = false) {
                 global: getExtensionType(extensionName) === 'global',
             }),
         });
+        if (!response.ok) {
+            const text = await response.text().catch(() => '');
+            toastr.error(text || response.statusText, t`Extension deletion failed`, { timeOut: 5000 });
+            console.error('Extension deletion failed', response.status, response.statusText, text);
+            return;
+        }
     } catch (error) {
+        toastr.error(String(error?.message || error), t`Extension deletion failed`);
         console.error('Error:', error);
+        return;
     }
 
     // Delete or clean might have updated settings, which could race with the page reload, so we'll force save here
