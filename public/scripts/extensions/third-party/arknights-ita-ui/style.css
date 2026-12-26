@@ -1789,6 +1789,7 @@ body.ak-theme-on #chat {
     body.ak-theme-on #ak-left-rail .ak-rail-divider,
     body.ak-theme-on #ak-left-rail .ak-rail-spacer,
     body.ak-theme-on #ak-left-rail .ak-rail-btn[data-drawer="ai-config-button"],
+    body.ak-theme-on #ak-left-rail #ak-rail-stitcher,
     body.ak-theme-on #ak-left-rail .ak-rail-btn[data-drawer="sys-settings-button"],
     body.ak-theme-on #ak-left-rail #ak-rail-admire,
     body.ak-theme-on #ak-left-rail #ak-rail-theme-cycle {
@@ -2011,3 +2012,645 @@ body.ak-hide-wand_dice #dice_wand_container { display: none !important; }
 body.ak-hide-wand_token #token_counter_wand_container { display: none !important; }
 body.ak-hide-wand_databank #data_bank_wand_container { display: none !important; }
 body.ak-hide-wand_attach #attach_file_wand_container { display: none !important; }
+
+/* ============================================================================
+   v2.3.0 懒人高频中枢（顶部快捷切换器 / API 状态胶囊 / 轻量控制台）
+   ============================================================================ */
+#ak-bar-switcher-trigger {
+    cursor: pointer;
+    padding: 3px 8px 3px 4px;
+    border-radius: 2px;
+    border: 1px solid transparent;
+}
+#ak-bar-switcher-trigger:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--ak-border-strong);
+}
+.ak-bar-caret {
+    font-size: 10px;
+    color: var(--ak-text-soft);
+    margin-left: 2px;
+}
+.ak-api-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.ak-api-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ef5350;
+    flex-shrink: 0;
+}
+.ak-api-pill.is-online .ak-api-dot {
+    background: #42d6a4;
+}
+.ak-api-pill-text {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ak-float-popover {
+    display: none;
+    position: fixed;
+    top: calc(var(--ak-header-h, 44px) + 6px);
+    left: calc(var(--ak-rail-w, 62px) + 12px);
+    width: min(360px, calc(100vw - 24px));
+    max-height: min(74vh, 540px);
+    background: var(--ak-drawer-bg);
+    border: 1px solid var(--ak-border-strong);
+    border-top: 2px solid var(--ak-accent);
+    z-index: 3770;
+    color: var(--ak-text);
+    flex-direction: column;
+    overflow: hidden;
+}
+.ak-float-popover.is-open {
+    display: flex;
+}
+.ak-qc-popover {
+    left: auto;
+    right: 18px;
+    width: min(380px, calc(100vw - 24px));
+}
+.ak-qs-chip-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.ak-qs-chip {
+    max-width: 156px;
+    padding: 5px 9px;
+    background: rgba(var(--ak-sys-rgb), 0.78);
+    border: 1px solid var(--ak-border);
+    color: var(--ak-text);
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ak-qs-chip:hover,
+.ak-qs-chip.is-active {
+    border-color: var(--ak-accent);
+    background: var(--ak-accent-tint);
+    color: var(--ak-text-heading);
+}
+.ak-qs-chat-row.is-active {
+    border-color: var(--ak-accent);
+    background: var(--ak-accent-tint);
+}
+.ak-qs-chat-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+.ak-qs-chat-row small {
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-left: 8px;
+}
+.ak-qc-lan-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.ak-qc-lan-row code {
+    flex: 1;
+    padding: 5px 8px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--ak-border);
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ak-qc-diag-item {
+    padding: 6px 8px;
+    border: 1px solid var(--ak-border);
+    background: rgba(0, 0, 0, 0.22);
+    font-size: 12px;
+    line-height: 1.45;
+}
+.ak-qc-diag-hint {
+    color: var(--ak-accent);
+    font-weight: 600;
+}
+.ak-qc-diag-raw {
+    margin-top: 2px;
+    color: var(--ak-text-soft);
+    font-size: 11px;
+    word-break: break-all;
+}
+.ak-qc-diag-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+}
+.ak-qc-diag-actions button {
+    flex: 1;
+}
+.ak-qc-upd-status {
+    font-size: 11px;
+    color: var(--ak-text-soft);
+    margin-bottom: 5px;
+    line-height: 1.4;
+}
+.ak-qc-upd-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 6px;
+}
+.ak-qc-select {
+    width: 118px !important;
+    flex-shrink: 0;
+    height: 28px !important;
+    font-size: 11px !important;
+    padding: 0 6px !important;
+}
+.ak-qc-input {
+    flex: 1;
+    min-width: 0;
+    height: 28px !important;
+    font-size: 11px !important;
+    padding: 0 8px !important;
+}
+.ak-qc-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--ak-text);
+    cursor: pointer;
+    margin-bottom: 4px;
+}
+.ak-qc-diag-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+}
+.ak-qc-issue-btn {
+    flex-shrink: 0;
+    padding: 2px 7px;
+    font-size: 10px;
+    background: var(--ak-accent-tint);
+    border: 1px solid var(--ak-accent);
+    color: var(--ak-text-heading);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.ak-qc-issue-btn:hover {
+    background: var(--ak-accent);
+    color: #0d1015;
+}
+.ak-diag-ok {
+    color: #42d6a4 !important;
+}
+.ak-qs-preset-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+.ak-qc-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+.ak-qc-quick-btn {
+    justify-content: flex-start !important;
+    padding: 6px 9px !important;
+    gap: 6px !important;
+}
+.ak-qc-fold {
+    margin-top: 6px;
+    border: 1px dashed var(--ak-border);
+    padding: 5px 8px;
+    font-size: 11px;
+    color: var(--ak-text-soft);
+}
+.ak-qc-fold > summary {
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+}
+.ak-qc-fold > summary::before {
+    content: "▸ ";
+    color: var(--ak-accent);
+}
+.ak-qc-fold[open] > summary::before {
+    content: "▾ ";
+}
+.ak-proxy-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+@media (max-width: 860px) {
+    .ak-float-popover,
+    .ak-qc-popover {
+        left: 8px !important;
+        right: 8px !important;
+        width: auto !important;
+    }
+    #ak-bar-api-pill .ak-api-pill-text {
+        max-width: 88px;
+    }
+}
+
+/* ============================================================================
+   角色卡书柜（封面墙 / 紧凑列表 / 原版切换）+ 全页面懒人精简模式（可一键展开原版）
+   ============================================================================ */
+.ak-page-strip,
+.ak-shelf-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 9px 11px;
+    margin-bottom: 10px;
+    background: rgba(var(--ak-card-rgb), 0.94);
+    border: 1px solid var(--ak-border-strong);
+    border-left: 3px solid var(--ak-accent);
+    border-radius: 3px;
+}
+
+.ak-page-strip-head,
+.ak-shelf-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ak-shelf-brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.ak-strip-badge {
+    font-family: var(--ak-font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+    padding: 2px 6px;
+    background: var(--ak-accent);
+    color: #0d1015;
+    font-weight: 700;
+}
+
+.ak-strip-title,
+.ak-shelf-brand strong {
+    font-size: 13px;
+    color: var(--ak-text-heading);
+}
+
+.ak-page-strip-actions,
+.ak-shelf-quick-filters,
+.ak-shelf-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.ak-strip-btn {
+    height: 26px;
+    padding: 0 9px;
+    background: rgba(var(--ak-sys-rgb), 0.85);
+    border: 1px solid var(--ak-border-strong);
+    border-radius: 2px;
+    color: var(--ak-text);
+    cursor: pointer;
+    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.ak-strip-btn:hover {
+    border-color: var(--ak-accent);
+    background: var(--ak-accent-tint);
+    color: var(--ak-text-heading);
+}
+
+.ak-strip-btn.is-primary,
+.ak-strip-btn.is-active {
+    background: var(--ak-accent);
+    border-color: var(--ak-accent);
+    color: #0d1015;
+    font-weight: 700;
+}
+
+.ak-shelf-seg {
+    display: inline-flex;
+    border: 1px solid var(--ak-border-strong);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.ak-shelf-seg button {
+    height: 25px;
+    padding: 0 9px;
+    background: transparent;
+    border: none;
+    border-right: 1px solid var(--ak-border);
+    color: var(--ak-text-soft);
+    font-size: 11.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.ak-shelf-seg button:last-child {
+    border-right: none;
+}
+
+.ak-shelf-seg button.is-active {
+    background: var(--ak-accent);
+    color: #0d1015;
+    font-weight: 700;
+}
+
+.ak-ext-filter-row {
+    margin-bottom: 10px;
+}
+
+.ak-ext-filter-row input {
+    width: 100% !important;
+    height: 32px !important;
+    padding: 0 10px !important;
+    font-size: 12.5px !important;
+}
+
+/* ---------- 1. 角色卡书柜（Grid 封面墙 & Compact 紧凑单行模式） ---------- */
+body.ak-theme-on.ak-simplify-pages #right-nav-panel #right-nav-panelheader,
+body.ak-theme-on.ak-simplify-pages #right-nav-panel #rm_button_panel_pin_div,
+body.ak-theme-on.ak-simplify-pages #right-nav-panel #rm_button_bar,
+body.ak-theme-on.ak-simplify-pages #right-nav-panel #rm_characters_block .rm_tag_controls,
+body.ak-theme-on.ak-simplify-pages #right-nav-panel #CharListButtonAndHotSwaps,
+body.ak-theme-on.ak-simplify-pages #right-nav-panel #rm_PinAndTabs {
+    display: none !important;
+}
+
+/* 角色详情编辑页精简：隐藏重复小图标与容易误点的繁杂扩展计数器 */
+body.ak-theme-on.ak-simplify-pages #rm_ch_create_block .extension_token_counter,
+body.ak-theme-on.ak-simplify-pages #rm_ch_create_block #rm_button_back {
+    display: none !important;
+}
+
+body.ak-theme-on.ak-simplify-pages #right-nav-panel #form_character_search_form.ak-shelf-search-always {
+    display: block !important;
+    margin-bottom: 8px !important;
+}
+
+body.ak-theme-on.ak-simplify-pages #right-nav-panel #character_search_bar {
+    width: 100% !important;
+    height: 32px !important;
+    padding: 0 10px !important;
+    font-size: 13px !important;
+}
+
+/* 书柜封面墙（默认推荐）：清爽 3~4 列大图卡，只留封面、名字、收藏星标，严格防文字裁切 */
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)) !important;
+    grid-auto-rows: max-content !important;
+    gap: 10px !important;
+    align-items: stretch !important;
+    padding: 4px 2px 20px !important;
+}
+
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block > .character_select,
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block > .group_select {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 6px 6px 8px !important;
+    gap: 6px !important;
+    background: rgba(var(--ak-card-rgb), 0.92) !important;
+    border: 1px solid var(--ak-border) !important;
+    border-radius: 4px !important;
+    overflow: hidden !important;
+    cursor: pointer !important;
+    contain: layout style;
+}
+
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block > .character_select:hover,
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block > .group_select:hover {
+    border-color: var(--ak-accent) !important;
+    background: var(--ak-accent-tint) !important;
+}
+
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block .avatar {
+    width: 100% !important;
+    height: 164px !important;
+    min-height: 164px !important;
+    max-height: 164px !important;
+    flex: 0 0 164px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 3px !important;
+    overflow: hidden !important;
+    background: rgba(0, 0, 0, 0.3);
+}
+
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block .avatar img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    object-position: center 18% !important;
+    border-radius: 3px !important;
+    display: block !important;
+}
+
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block .character_select_container {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    flex: 0 0 auto !important;
+    padding: 0 2px !important;
+    margin: 0 !important;
+    display: block !important;
+}
+
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block .character_name_block {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    text-align: center !important;
+    line-height: 1.35 !important;
+}
+
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block .ch_name {
+    display: block !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    line-height: 1.35 !important;
+    color: var(--ak-text-heading) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block .ch_description,
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block .tags_inline,
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block .ch_additional_info,
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block .ch_assistant {
+    display: none !important;
+}
+
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block .ch_fav_icon {
+    position: absolute !important;
+    top: 9px !important;
+    right: 9px !important;
+    font-size: 12px !important;
+    color: #fbbf24 !important;
+    background: rgba(10, 12, 16, 0.72);
+    padding: 3px 4px;
+    border-radius: 3px;
+}
+
+/* 隐藏与我们 3 视图切换重复的原生小九宫格图标 */
+body.ak-theme-on.ak-simplify-pages #rm_characters_block .grid_view_toggle,
+body.ak-theme-on.ak-simplify-pages #rm_characters_block #rm_button_grid_view {
+    display: none !important;
+}
+
+/* 紧凑单行模式（几十上百张卡极速扫读） */
+body.ak-theme-on[data-ak-char-view="compact"] #rm_print_characters_block {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+}
+
+body.ak-theme-on[data-ak-char-view="compact"] #rm_print_characters_block > .character_select,
+body.ak-theme-on[data-ak-char-view="compact"] #rm_print_characters_block > .group_select {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    padding: 5px 8px !important;
+    margin: 0 !important;
+    gap: 10px !important;
+    background: rgba(var(--ak-card-rgb), 0.88) !important;
+    border: 1px solid var(--ak-border) !important;
+    border-radius: 3px !important;
+}
+
+body.ak-theme-on[data-ak-char-view="compact"] #rm_print_characters_block > .character_select:hover {
+    border-color: var(--ak-accent) !important;
+    background: var(--ak-accent-tint) !important;
+}
+
+body.ak-theme-on[data-ak-char-view="compact"] #rm_print_characters_block .avatar {
+    width: 34px !important;
+    height: 34px !important;
+    flex-shrink: 0 !important;
+    margin: 0 !important;
+}
+
+body.ak-theme-on[data-ak-char-view="compact"] #rm_print_characters_block .avatar img {
+    width: 34px !important;
+    height: 34px !important;
+    object-fit: cover !important;
+}
+
+body.ak-theme-on[data-ak-char-view="compact"] #rm_print_characters_block .ch_description,
+body.ak-theme-on[data-ak-char-view="compact"] #rm_print_characters_block .tags_inline,
+body.ak-theme-on[data-ak-char-view="compact"] #rm_print_characters_block .ch_additional_info {
+    display: none !important;
+}
+
+/* ---------- 2. 预设与采样页精简 (#left-nav-panel) ---------- */
+body.ak-theme-on.ak-simplify-pages #left-nav-panel #left-nav-panelheader,
+body.ak-theme-on.ak-simplify-pages #left-nav-panel #lm_button_panel_pin_div,
+body.ak-theme-on.ak-simplify-pages #left-nav-panel #clickSlidersTips,
+body.ak-theme-on.ak-simplify-pages #left-nav-panel a.topRightInset,
+body.ak-theme-on.ak-simplify-pages #left-nav-panel .ak-expert-block {
+    display: none !important;
+}
+
+/* ---------- 3. API 连接页精简 (#rm_api_block) ---------- */
+body.ak-theme-on.ak-simplify-pages #rm_api_block #title_api,
+body.ak-theme-on.ak-simplify-pages #rm_api_block .neutral_warning,
+body.ak-theme-on.ak-simplify-pages #rm_api_block #customize_additional_parameters {
+    display: none !important;
+}
+
+/* ---------- 4. 世界书页精简 (#WorldInfo) ---------- */
+body.ak-theme-on.ak-simplify-pages #WorldInfo #WorldInfoheader,
+body.ak-theme-on.ak-simplify-pages #WorldInfo #WI_panel_pin_div,
+body.ak-theme-on.ak-simplify-pages #WorldInfo .notes-link,
+body.ak-theme-on.ak-simplify-pages #WorldInfo #world_backfill_memos,
+body.ak-theme-on.ak-simplify-pages #WorldInfo #world_apply_current_sorting {
+    display: none !important;
+}
+
+body.ak-theme-on.ak-simplify-pages #WorldInfo #wiTopBlock {
+    flex-direction: column !important;
+    gap: 6px !important;
+}
+
+/* ---------- 5. 人设管理页精简 (#PersonaManagement) ---------- */
+body.ak-theme-on.ak-simplify-pages #PersonaManagement .notes-link,
+body.ak-theme-on.ak-simplify-pages #PersonaManagement .user_stats_button,
+body.ak-theme-on.ak-simplify-pages #PersonaManagement #personas_backup,
+body.ak-theme-on.ak-simplify-pages #PersonaManagement #personas_restore {
+    display: none !important;
+}
+
+/* ---------- 6. 扩展管理页精简 (#rm_extensions_block) ---------- */
+body.ak-theme-on.ak-simplify-pages #rm_extensions_block #extensions_connect,
+body.ak-theme-on.ak-simplify-pages #rm_extensions_block #extensions_url,
+body.ak-theme-on.ak-simplify-pages #rm_extensions_block #extensions_api_key,
+body.ak-theme-on.ak-simplify-pages #rm_extensions_block #extensions_autoconnect,
+body.ak-theme-on.ak-simplify-pages #rm_extensions_block .extensions_url_block,
+body.ak-theme-on.ak-simplify-pages #rm_extensions_block label[for="extensions_notify_updates"] {
+    display: none !important;
+}
+
+body.ak-theme-on.ak-simplify-pages #rm_extensions_block .extensions_block {
+    flex-direction: column !important;
+}
+
+body.ak-theme-on.ak-simplify-pages #rm_extensions_block #extensions_settings,
+body.ak-theme-on.ak-simplify-pages #rm_extensions_block #extensions_settings2 {
+    width: 100% !important;
+    max-width: 100% !important;
+}
+
+/* ---------- 7. 用户设置页精简 (#user-settings-block) ---------- */
+body.ak-theme-on.ak-simplify-pages #user-settings-block .notes-link,
+body.ak-theme-on.ak-simplify-pages #user-settings-block #UI-Theme-Block {
+    display: none !important;
+}
+
+/* 移动端书柜适配：2列清晰封面 */
+@media (max-width: 860px) {
+    body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 7px !important;
+    }
+    .ak-shelf-tools {
+        gap: 6px;
+    }
+}
+
+

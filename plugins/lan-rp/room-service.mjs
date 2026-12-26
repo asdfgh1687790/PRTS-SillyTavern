@@ -61,13 +61,38 @@ export class RoomService {
             await fs.mkdir(resolved, { recursive: true, mode: 0o700 });
             for (const filename of await fs.readdir(resolved)) {
                 if (!/^[0-9a-f-]{36}\.json$/.test(filename)) continue;
-                const record = JSON.parse(await fs.readFile(path.join(resolved, filename), 'utf8'));
-                check(record.owner === owner && `${record.room?.id}.json` === filename, 'Invalid persisted room', 500);
+                const filePath = path.join(resolved, filename);
+                const content = await fs.readFile(filePath, 'utf8');
+                let record;
+                try {
+                    record = JSON.parse(content);
+                    check(
+                        object(record)
+                        && record.owner === owner
+                        && object(record.room)
+                        && typeof record.room.id === 'string'
+                        && `${record.room.id}.json` === filename
+                        && object(record.room.current)
+                        && Array.isArray(record.room.players)
+                        && Array.isArray(record.room.history)
+                        && object(record.room.chat)
+                        && object(record.credentials)
+                        && object(record.queue)
+                        && object(record.operations)
+                        && Number.isInteger(record.room.version),
+                        'Invalid persisted room',
+                        500,
+                    );
+                } catch (error) {
+                    // Keep invalid files untouched so they can be inspected or restored manually.
+                    console.warn(`[lan-rp] Skipping invalid room record ${filename}: ${error.message}`);
+                    continue;
+                }
                 // Workers belong to a running host session. Never restore their authority after restart.
                 if (record.room.current.lease) {
                     record.room.current.lease = null;
                     record.room.version++;
-                    await writeFileAtomic(path.join(resolved, filename), JSON.stringify(record), { mode: 0o600 });
+                    await writeFileAtomic(filePath, JSON.stringify(record), { mode: 0o600 });
                 }
                 entry.records.set(record.room.id, record);
             }

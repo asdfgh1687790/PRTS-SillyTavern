@@ -144,6 +144,14 @@ object ServerController {
                     return
                 }
 
+                // Exit code 42 signals an intentional in-app hot-update restart (do not log or count as crash)
+                if (code == 42) {
+                    appendLogLine("[PRTS-Android] Hot-update restart requested (exit code 42); restarting Node...")
+                    _state.value = State.Preparing("正在应用热更新并平滑重启引擎…", 75)
+                    delay(400)
+                    continue
+                }
+
                 val now = System.currentTimeMillis()
                 crashes.addLast(now)
                 while (crashes.isNotEmpty() && now - crashes.first() > 10 * 60_000L) crashes.removeFirst()
@@ -217,6 +225,7 @@ object ServerController {
         env["NODE_EXTRA_CA_CERTS"] = paths.caCert.absolutePath
         env["NODE_ENV"] = "production"
         env["FORCE_COLOR"] = "0"
+        env["PRTS_HOT_RESTART_SUPPORTED"] = "1"
         env["PRTS_ANDROID"] = "1"
         env["PRTS_NATIVE_DIR"] = paths.nativeDir.absolutePath
         env["PRTS_DATA_ROOT"] = paths.data.absolutePath

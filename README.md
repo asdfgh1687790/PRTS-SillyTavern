@@ -1,39 +1,79 @@
 # PRTS-SillyTavern
 
-基于 [SillyTavern](https://github.com/SillyTavern/SillyTavern) 深度定制的明日方舟痛馆桌面客户端，主打**低配流畅优化、小红车 4K/MP4 全覆盖痛馆、内置轻量反代中枢（Robin2API + AutoClaw2API）与报错自动日志导出**。
+基于 [SillyTavern](https://github.com/SillyTavern/SillyTavern) 深度定制的明日方舟痛馆桌面 & 安卓双端客户端 —— 主打 **丝滑启动与秒切响应、低内存高兼容、全界面懒人化精简、内置预设切片与缝合工坊、小红车 4K/MP4 直连痛馆、内置轻量反代中枢（Robin2API + AutoClaw2API）与一键热更新**。
 
-## 核心特性
+![主界面 · 小红车 4K 痛馆与护眼阅读书页](./docs/screenshots/01-main-reading-ui.png)
 
-- **独立桌面窗口启动**：双击 `启动PRTS-SillyTavern.bat` 或 `PRTS-SillyTavern.vbs`，以无地址栏/无标签页的独立软件窗口运行，关闭窗口自动停止后台服务。
-- **内置反代中枢（开箱即用，默认 0 内存休眠）**：
-  - 左侧栏新增 **「反代」** 按钮，内置纯 Go 零依赖的 **Robin2API**（Google Gemini，`127.0.0.1:8787/v1`）与 **AutoClaw2API**（AutoClaw / GLM，`127.0.0.1:8081/v1`）。
-  - 支持一键启停、打开管理台、**一键填入酒馆自定义端点**，账号数据严格隔离在 `data/prts-proxies/` 中。
-- **小红车（Wallpaper Engine）直连全覆盖痛馆**：
-  - 自动读取本地 Steam 工坊壁纸库：4K `scene.pkg` 无损多层高清提取合成、MP4 原生流式动态播放（切后台自动暂停省电、可一键静帧省电）。
-  - 支持一键同步桌面壁纸、`Alt + G` 一键赏图。
-- **低配深度性能引擎**：
-  - 0 `backdrop-filter` 毛玻璃、0 重阴影、0 无限帧动画（连角色卡自带循环霓虹动画一并关闭）、`jQuery.fx.off = true`；
-  - 长对话离屏虚拟化（`content-visibility: auto`）、角色卡懒加载（`lazyLoadCharacters: true`）、动态楼层上限 35、小红车动图缩略图自动转静态轻 WebP、一键休眠低频原生扩展。
-- **酒馆助手独立收纳**：左侧栏专属 **「助手」** 按钮统一收拢「酒馆助手」全部快捷按钮与扩展工具面板。
-- **安卓独立 APK 软件（v2.2.0 新增，免 Termux / 免电脑）**：
-  - 原生 Kotlin 打包内置 **Node.js 24 LTS（arm64）+ 完整 PRTS-SillyTavern + Robin2API & AutoClaw2API 安卓原生引擎**，安装单个 `.apk` 即可运行。
-  - 自带前台保活服务（熄屏不杀后台）、全屏防误退 WebView、支持导入角色卡与保存导出错误日志、手机底部 6 槽导航栏与软键盘防遮挡。
-  - 同时保留 **`手机局域网连接PRTS.bat`**（电脑开服务、手机 Wi-Fi 直连）与 **`start-android-termux.sh`**。
-- **报错自动导出检修**：前后端异常、启动失败与反代异常自动写入 `错误日志/`（中文不可写时回退 `cuowu-rizhi/`），支持界面内一键导出 `.zip` 诊断包。
+---
+
+## 界面实机预览
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>角色卡书柜（封面墙 / 紧凑列表 / 原版一键切）</strong><br>
+      <img src="./docs/screenshots/02-character-shelf.png" alt="角色卡书柜封面墙" />
+    </td>
+    <td width="50%">
+      <strong>内置预设切片与缝合工坊（三步懒人一键换件）</strong><br>
+      <img src="./docs/screenshots/03-preset-stitcher-wizard.png" alt="预设切片与缝合工坊" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>全页面懒人精简 + PRTS 快捷控制台（一键性能/热更/体检）</strong><br>
+      <img src="./docs/screenshots/04-simplified-presets-and-console.png" alt="精简预设页与快捷控制台" />
+    </td>
+    <td width="50%">
+      <strong>内置反代中枢（Robin2API + AutoClaw2API 按需零内存启停）</strong><br>
+      <img src="./docs/screenshots/05-built-in-proxy-hub.png" alt="内置反代中枢" />
+    </td>
+  </tr>
+</table>
+
+---
+
+## v2.3.0 核心特性一览
+
+### 1. 内置「预设切片与缝合工坊」（系统自带 · 启动零开销）
+- 左侧栏新增 **「缝合」** 入口（首次点击按需加载，不拖慢启动速度）。
+- **⚡ 三步懒人一键换件**：选底板预设 → 勾选想借用的文风 / 思维链 / 状态栏 / 破甲模块 → 一键生成并立即启用。
+- 自动带走关联正则脚本、自动补全缺失的变量依赖（reset / producer / consumer）、覆盖前自动备份旧版，并支持**上游预设出新版时自动识别 + 一键热更新重建**。
+
+### 2. 角色卡书柜 & 全页面懒人化精简（零删功能，随时一键还原）
+- **角色卡书柜**：默认清爽竖版封面墙（手机端 2 列），支持 **书柜 / 紧凑单行 / 原版** 三视图秒切，内置「最近聊过 / 收藏置顶 / 最新导入 / 名称」快排与常驻秒搜。
+- **全页面减负**：预设采样页默认只保留核心参数（自动收起 29 项冷门专家控件）、扩展管理页新增实时关键词秒搜、API/世界书/人设页均配备顶部高频快捷条，每页均可一键点击 **「展开完整原版项」** 无损还原。
+- **顶栏高频中枢**：点击左上角即可秒切当前预设、秒搜角色卡、直达历史存档；阅读排版新增 **深夜沉浸 / 护眼书页 / 宣纸日间** 一键场景方案。
+
+### 3. 启动、切换与内存深度优化（100% 兼容 MVU / 酒馆助手 / 复杂正则）
+- **后端异步化与智能缓存**：聊天记录流式异步加载与二进制扫描缓存、世界书元数据并发缓存、启动期磁盘缓存后台校验、小红车目录 60s 路径缓存与 Jimp WASM 并发限流。
+- **前端秒切体验**：并行初始化与扩展预加载、零分配后缀楼层深度计算、切角色轻量属性合并、有界 LRU 世界书缓存、`0 毛玻璃 / 0 重阴影 / 0 循环动画` 与长对话离屏虚拟化。
+- **核心架构解耦**：`prompt-converters`、PRTS 前端外壳（7 浮窗全懒挂载）、壁纸桥接与日志上报插件全面模块化，更稳更省内存。
+
+### 4. Git / 便携包双引擎热更新 + 自动脱敏报错反馈
+- **一键热更新**：控制台内置「检查更新 / 立即热更 / 一键回滚」。Git 源码版走 `--ff-only` 快进，绿色便携包走严格白名单热更新（绝对保护 `data/`、`config.yaml`、`runtime/` 与用户自装第三方扩展），支持退出码 `42` 无感平滑重启。
+- **安全报错诊断**：自动过滤上游 404/429/500 噪音，将本地异常翻译为中文排查提示；支持导出深度脱敏 `.zip` 日志包（自动隐藏路径用户名、API Key、Cookie 等隐私），并可选开启 24 小时指纹去重上报或一键预填 GitHub Issue。
+
+### 5. 小红车直连 + 内置反代 + 安卓独立 APK
+- **小红车（Wallpaper Engine）直连**：4K `scene.pkg` 多层高清提取合成 + MP4 原生流式播放（后台自动暂停省电）、`Alt + G` 一键赏图。
+- **内置反代中枢**：集成零依赖 Go 引擎 **Robin2API**（`127.0.0.1:8787/v1`）与 **AutoClaw2API**（`127.0.0.1:8081/v1`），按需启停平时 0 内存，一键启填接口并隔离账号数据于 `data/prts-proxies/`。
+- **安卓独立 APK**：原生 Kotlin 打包内置 **Node.js 24 LTS（arm64）+ 完整 PRTS-SillyTavern + 双反代引擎**，免 Termux / 免电脑直接安装即用，支持分片下载导入导出与后台保活。
+
+---
 
 ## 快速开始
 
-### 方式一：安卓独立软件（APK 直接安装，免 Termux）
-1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 `PRTS-SillyTavern-v2.2.1-android-arm64.apk` 安装到手机；
+### 方式一：Windows 电脑完整便携包（免装 Node，解压即用）
+1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 **`PRTS-SillyTavern-v2.3.0.zip`** 并解压到无空格路径；
+2. 双击 **`启动PRTS-SillyTavern.bat`** 即可启动独立桌面窗口（已内置 Node v24 运行时 + 全套依赖 + 双反代引擎）；
+3. 局域网手机同 Wi-Fi 访问请双击 **`手机局域网连接PRTS.bat`**。
+
+### 方式二：安卓独立软件（APK 直接安装，免 Termux）
+1. 前往 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 **`PRTS-SillyTavern-v2.3.0-android-arm64.apk`** 安装到手机；
 2. 首次打开自动解压核心环境（约 20–40 秒），完成后直接进入手机端底部导航界面；
-3. 点底栏 **「反代」** 可直接在手机本机启停内置的 Robin2API / AutoClaw2API，点 **「连接」** 即可开聊。
+3. 点底栏 **「反代」** 可直接在手机本机启停内置反代，点 **「连接」** 即可开聊。
 
-### 方式二：Windows 电脑完整便携包（免装 Node）
-1. 在 [Releases](https://github.com/asdfgh1687790/PRTS-SillyTavern/releases) 下载 `PRTS-SillyTavern-v2.2.1.zip` 并解压到任意无空格路径；
-2. 直接双击 **`启动PRTS-SillyTavern.bat`** 即可启动（已内置 Node v24 便携运行时 + 全部依赖 + 内置反代）；
-3. 局域网手机访问请双击 **`手机局域网连接PRTS.bat`**。
-
-### 方式二：从 Git 源码运行
+### 方式三：从 Git 源码运行
 ```bash
 git clone https://github.com/asdfgh1687790/PRTS-SillyTavern.git
 cd PRTS-SillyTavern
@@ -43,8 +83,10 @@ npm install --omit=dev
 
 更多详细说明与快捷键见 [PRTS-SillyTavern-使用说明.md](./PRTS-SillyTavern-使用说明.md)。
 
+---
+
 ## 许可说明
 
 - SillyTavern 核心代码遵循 **AGPL-3.0** 协议（见 `LICENSE`）。
 - 内置的 `Robin2API`、`AutoClaw2API` 及 `JS-Slash-Runner` 均保留其原始 **MIT License**（见对应目录 `LICENSE`）。
-- 仓库不包含任何个人账号、Cookie、API 密钥或聊天记录。
+- 仓库与发行包不包含任何个人账号、Cookie、API 密钥、私人角色卡或聊天记录。

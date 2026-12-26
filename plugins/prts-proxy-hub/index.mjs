@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { runSerialOperation } from './operation-queue.mjs';
 
 export const info = {
     id: 'prts-proxy-hub',
@@ -89,6 +90,7 @@ function getLanIpv4List() {
 }
 
 const managedProcs = new Map(); // id -> { child, pid, startedAt, logBuffer: string[] }
+const proxyOperations = new Map();
 
 function resolveErrorLogDir() {
     const baseRoot = process.env.PRTS_LOG_ROOT ? path.resolve(process.env.PRTS_LOG_ROOT) : ST_ROOT;
@@ -161,6 +163,34 @@ function killProcessTree(pid) {
     }
 }
 
+async function waitForChildExit(child, timeoutMs) {
+    if (child.exitCode !== null || child.spawnError) return true;
+
+    let timer;
+    let onExit;
+    let onError;
+    let onClose;
+    const exited = new Promise(resolve => {
+        onExit = () => resolve(true);
+        onError = () => resolve(true);
+        onClose = () => resolve(true);
+        child.once('exit', onExit);
+        child.once('error', onError);
+        child.once('close', onClose);
+    });
+    const timedOut = new Promise(resolve => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+        timer.unref?.();
+    });
+
+    const result = await Promise.race([exited, timedOut]);
+    clearTimeout(timer);
+    child.removeListener('exit', onExit);
+    child.removeListener('error', onError);
+    child.removeListener('close', onClose);
+    return result || child.exitCode !== null || Boolean(child.spawnError);
+}
+
 function ensureAutoclawConfig(dataDir) {
     fs.mkdirSync(dataDir, { recursive: true });
     const authDir = path.join(dataDir, 'auths');
@@ -201,7 +231,7 @@ async function getProxyStatus(id) {
     const dataDir = path.join(PROXIES_DATA_ROOT, id);
     const portUp = await checkPortOpen(def.host, def.port);
     const managed = managedProcs.get(id);
-    const managedAlive = Boolean(managed && managed.child && managed.child.exitCode === null && !managed.child.killed);
+    const managedAlive = Boolean(managed && managed.child && managed.child.exitCode === null && !managed.child.spawnError && !managed.child.killed);
 
     return {
         id: def.id,
@@ -224,6 +254,10 @@ async function getProxyStatus(id) {
 }
 
 async function startProxy(id) {
+    return runSerialOperation(proxyOperations, id, () => startProxyLocked(id));
+}
+
+async function startProxyLocked(id) {
     const def = PROXY_DEFS[id];
     if (!def) throw new Error(`未知反代服务: ${id}`);
 
@@ -235,17 +269,19 @@ async function startProxy(id) {
         throw new Error(hint);
     }
 
-    // Reuse if already listening (either managed by us or externally launched)
+    const existing = managedProcs.get(id);
+    if (existing?.child && existing.child.exitCode === null && !existing.child.spawnError) {
+        if (await checkPortOpen(def.host, def.port)) return getProxyStatus(id);
+        throw new Error(`${def.name} 已启动但端口 ${def.port} 尚未就绪，请稍后重试。`);
+    }
+
+    // Preserve support for proxies started outside this plugin.
     if (await checkPortOpen(def.host, def.port)) {
         return getProxyStatus(id);
     }
 
-    // Clean any stale managed handle
-    const existing = managedProcs.get(id);
-    if (existing && existing.child && existing.child.exitCode === null) {
-        killProcessTree(existing.pid);
-        managedProcs.delete(id);
-    }
+    // Drop stale handles left by exited managed processes.
+    if (existing) managedProcs.delete(id);
 
     const dataDir = path.join(PROXIES_DATA_ROOT, id);
     fs.mkdirSync(dataDir, { recursive: true });
@@ -290,6 +326,7 @@ async function startProxy(id) {
     child.stderr?.on('data', (d) => pushLine(d, true));
 
     child.on('error', (err) => {
+        child.spawnError = err;
         pushLine(`spawn error: ${err.message}`, true);
         appendProxyErrorLog(id, `进程拉起失败: ${err.message}`, err.stack || '');
     });
@@ -309,17 +346,26 @@ async function startProxy(id) {
     });
 
     const ready = await waitForPort(def.host, def.port, 8000);
-    if (!ready) {
+    if (!ready || child.exitCode !== null || child.spawnError) {
         const detail = entry.logBuffer.slice(-25).join('\n');
-        appendProxyErrorLog(id, `启动超时：端口 ${def.port} 在 8 秒内未监听`, detail);
-        if (child.exitCode === null) killProcessTree(child.pid);
-        throw new Error(`${def.name} 启动超时（端口 ${def.port} 未响应）。详情已写入 错误日志/反代错误.log`);
+        appendProxyErrorLog(id, `启动失败：端口 ${def.port} 未就绪或进程已退出`, detail);
+        if (child.exitCode === null) {
+            entry.stopping = true;
+            killProcessTree(child.pid);
+            await waitForChildExit(child, 3500);
+        }
+        if ((child.exitCode !== null || child.spawnError) && managedProcs.get(id) === entry) managedProcs.delete(id);
+        throw new Error(`${def.name} 启动失败（端口 ${def.port} 未就绪或进程已退出）。详情已写入 错误日志/反代错误.log`);
     }
 
     return getProxyStatus(id);
 }
 
 async function stopProxy(id) {
+    return runSerialOperation(proxyOperations, id, () => stopProxyLocked(id));
+}
+
+async function stopProxyLocked(id) {
     const def = PROXY_DEFS[id];
     if (!def) throw new Error(`未知反代服务: ${id}`);
 
@@ -332,7 +378,8 @@ async function stopProxy(id) {
             if (!(await checkPortOpen(def.host, def.port, 250))) break;
             await new Promise((r) => setTimeout(r, 200));
         }
-        managedProcs.delete(id);
+        const exited = await waitForChildExit(managed.child, 3500);
+        if (exited && managedProcs.get(id) === managed) managedProcs.delete(id);
     }
     return getProxyStatus(id);
 }

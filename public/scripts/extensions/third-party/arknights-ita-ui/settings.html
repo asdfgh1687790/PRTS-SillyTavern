@@ -11,6 +11,16 @@
             </div>
 
             <div class="ak-set-section">
+                <div class="ak-set-title"><span>00</span> 懒人一键方案（不用懂参数，直接选场景）</div>
+                <div class="ak-preset-row">
+                    <button type="button" id="ak-lazy-eco" class="menu_button ak-btn-preset">极省内存模式（老机/手机推荐）</button>
+                    <button type="button" id="ak-lazy-balanced" class="menu_button ak-btn-preset">日常丝滑模式（默认推荐）</button>
+                    <button type="button" id="ak-lazy-daylight" class="menu_button ak-btn-preset">宣纸日间护眼</button>
+                    <button type="button" id="ak-open-stitcher-set" class="menu_button ak-btn-preset">✂️ 打开预设缝合工坊</button>
+                </div>
+            </div>
+
+            <div class="ak-set-section">
                 <div class="ak-set-title"><span>01</span> 小红车（Wallpaper Engine）直连</div>
                 <div class="ak-preset-row">
                     <button type="button" id="ak-we-sync-now" class="menu_button ak-btn-preset">同步桌面当前壁纸</button>
@@ -77,6 +87,19 @@
                         <input id="ak-collapse-qr" type="checkbox">
                         <span>收纳底部快捷脚本条至左侧「助手」钮</span>
                     </label>
+                    <label class="checkbox_label">
+                        <input id="ak-simplify-pages" type="checkbox">
+                        <span>全页面懒人精简（隐藏冷门参数，每页顶部均可一键展开原版）</span>
+                    </label>
+                </div>
+
+                <div class="ak-range-row">
+                    <span>角色卡书柜视图</span>
+                    <select id="ak-char-shelf-view" class="text_pole ak-select">
+                        <option value="grid">书柜封面墙（大图直选 · 推荐）</option>
+                        <option value="compact">紧凑单行列表（几十张卡秒扫）</option>
+                        <option value="native">原版酒馆列表（显示全部摘要与标签）</option>
+                    </select>
                 </div>
 
                 <div class="ak-range-row">

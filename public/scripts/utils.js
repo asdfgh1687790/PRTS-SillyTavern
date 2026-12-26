@@ -827,6 +827,43 @@ export async function resetScrollHeight(element) {
 }
 
 /**
+ * Batched version of resetScrollHeight to prevent N forced synchronous layouts.
+ * @param {Iterable<HTMLElement>|ArrayLike<HTMLElement>} elements Textarea elements
+ */
+export function resetScrollHeightBatch(elements) {
+    const list = Array.from(elements || []).filter(el => el instanceof HTMLElement);
+    if (list.length === 0) return;
+    for (const el of list) el.style.height = '0px';
+    const heights = list.map(el => el.scrollHeight + 3);
+    for (let i = 0; i < list.length; i++) {
+        list[i].style.height = `${heights[i]}px`;
+    }
+}
+
+/**
+ * Batched version of initScrollHeight (read-all then write-all in one frame).
+ * @param {Iterable<HTMLElement>|ArrayLike<HTMLElement>} elements Textarea elements
+ * @returns {Promise<void>}
+ */
+export async function initScrollHeightBatch(elements) {
+    await delay(1);
+    const list = Array.from(elements || []).filter(el => el instanceof HTMLElement && el.isConnected);
+    if (list.length === 0) return;
+    const targets = [];
+    for (const el of list) {
+        const curHeight = parseFloat(getComputedStyle(el).height) || 0;
+        const curScrollHeight = el.scrollHeight;
+        const diff = curScrollHeight - curHeight;
+        if (diff >= 3) {
+            targets.push([el, curHeight + diff + 3]);
+        }
+    }
+    for (const [el, h] of targets) {
+        el.style.height = `${h}px`;
+    }
+}
+
+/**
  * Sets the height of an element to its scroll height.
  * @param {JQuery<HTMLElement>} element The element to initialize the scroll height of.
  * @returns {Promise<void>} A promise that resolves when the scroll height has been initialized.

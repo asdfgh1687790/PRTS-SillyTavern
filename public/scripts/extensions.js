@@ -572,6 +572,9 @@ async function activateExtensions() {
     const extensionNames = extensions.map(x => x[0]);
     const promises = [];
 
+    // Pre-fetch locales, inject stylesheets, and modulepreload JS in parallel for all eligible extensions
+    // while keeping script execution and activate hooks strictly in loading_order.
+    const eligible = [];
     for (let entry of extensions) {
         const name = entry[0];
         const manifest = entry[1];
@@ -626,24 +629,21 @@ async function activateExtensions() {
         const isDisabled = extension_settings.disabledExtensions.includes(name);
 
         if (meetsModuleRequirements && meetsExtensionDeps && meetsClientMinimumVersion && !isDisabled) {
-            try {
-                console.debug('Activating extension', name);
-                const promise = addExtensionLocale(name, manifest).finally(() =>
-                    Promise.all([addExtensionScript(name, manifest), addExtensionStyle(name, manifest)]),
-                );
-                await promise
-                    .then(() => {
-                        activeExtensions.add(name);
-                        return callExtensionHook(name, 'activate');
-                    })
-                    .catch(err => {
-                        console.log('Could not activate extension', name, err);
-                        extensionLoadErrors.add(t`Extension "${displayName}" failed to load: ${err}`);
-                    });
-                promises.push(promise);
-            } catch (error) {
-                console.error('Could not activate extension', name, error);
+            // Hint browser to fetch the ES module graph in parallel while preserving activation order
+            if (manifest.js) {
+                const preloadUrl = `/scripts/extensions/${name}/${manifest.js}`;
+                if (!document.head.querySelector(`link[rel="modulepreload"][href="${preloadUrl}"]`)) {
+                    const link = document.createElement('link');
+                    link.rel = 'modulepreload';
+                    link.href = preloadUrl;
+                    document.head.appendChild(link);
+                }
             }
+            const localePromise = addExtensionLocale(name, manifest);
+            const stylePromise = addExtensionStyle(name, manifest).catch(err => {
+                console.log('Could not load extension style for ' + name, err);
+            });
+            eligible.push({ name, manifest, displayName, localePromise, stylePromise });
         } else if (!meetsModuleRequirements && !isDisabled) {
             console.warn(t`Extension "${name}" did not load. Missing required Extras module(s): "${missingModules.join(', ')}"`);
             extensionLoadErrors.add(t`Extension "${displayName}" did not load. Missing required Extras module(s): "${missingModules.join(', ')}"`);
@@ -658,6 +658,27 @@ async function activateExtensions() {
         } else if (!meetsClientMinimumVersion && !isDisabled) {
             console.warn(t`Extension "${name}" did not load. Requires ST client version ${minClientVersion}, but current version is ${clientVersion}.`);
             extensionLoadErrors.add(t`Extension "${displayName}" did not load. Requires ST client version ${minClientVersion}, but current version is ${clientVersion}.`);
+        }
+    }
+
+    for (const { name, manifest, displayName, localePromise, stylePromise } of eligible) {
+        try {
+            console.debug('Activating extension', name);
+            const promise = localePromise
+                .catch(() => {})
+                .then(() => Promise.all([addExtensionScript(name, manifest), stylePromise]));
+            await promise
+                .then(() => {
+                    activeExtensions.add(name);
+                    return callExtensionHook(name, 'activate');
+                })
+                .catch(err => {
+                    console.log('Could not activate extension', name, err);
+                    extensionLoadErrors.add(t`Extension "${displayName}" failed to load: ${err}`);
+                });
+            promises.push(promise);
+        } catch (error) {
+            console.error('Could not activate extension', name, error);
         }
     }
 

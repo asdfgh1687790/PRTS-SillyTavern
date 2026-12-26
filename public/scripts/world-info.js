@@ -1,7 +1,7 @@
 import { Fuse } from '../lib.js';
 
 import { saveSettings, substituteParams, getRequestHeaders, chat_metadata, this_chid, characters, saveCharacterDebounced, menu_type, eventSource, event_types, getExtensionPromptByName, saveMetadata, getCurrentChatId, extension_prompt_roles, create_save, createOrEditCharacter, name1, getOneCharacter, select_selected_character } from '../script.js';
-import { download, debounce, initScrollHeight, resetScrollHeight, parseJsonFile, extractDataFromPng, getFileBuffer, getCharaFilename, getSortableDelay, escapeRegex, PAGINATION_TEMPLATE, navigation_option, waitUntilCondition, isTrueBoolean, setValueByPath, flashHighlight, select2ModifyOptions, getSelect2OptionId, dynamicSelect2DataViaAjax, highlightRegex, select2ChoiceClickSubscribe, isFalseBoolean, getSanitizedFilename, checkOverwriteExistingData, getStringHash, parseStringArray, cancelDebounce, findChar, onlyUnique, equalsIgnoreCaseAndAccents, uuidv4, normalizeArray, getUniqueName, logSlashCommandWarn, addLongPressEvent, escapeHtml, setInfoBlock, clearInfoBlock } from './utils.js';
+import { download, debounce, initScrollHeight, initScrollHeightBatch, resetScrollHeight, parseJsonFile, extractDataFromPng, getFileBuffer, getCharaFilename, getSortableDelay, escapeRegex, PAGINATION_TEMPLATE, navigation_option, waitUntilCondition, isTrueBoolean, setValueByPath, flashHighlight, select2ModifyOptions, getSelect2OptionId, dynamicSelect2DataViaAjax, highlightRegex, select2ChoiceClickSubscribe, isFalseBoolean, getSanitizedFilename, checkOverwriteExistingData, getStringHash, parseStringArray, cancelDebounce, findChar, onlyUnique, equalsIgnoreCaseAndAccents, uuidv4, normalizeArray, getUniqueName, logSlashCommandWarn, addLongPressEvent, escapeHtml, setInfoBlock, clearInfoBlock } from './utils.js';
 import { extension_settings, getContext } from './extensions.js';
 import { NOTE_MODULE_NAME, metadata_keys, shouldWIAddPrompt } from './authors-note.js';
 import { isMobile } from './RossAscends-mods.js';
@@ -879,7 +879,7 @@ export const wi_anchor_position = {
  *
  * @type {StructuredCloneMap<string,object>}
  * */
-export const worldInfoCache = new StructuredCloneMap({ cloneOnGet: true, cloneOnSet: false });
+export const worldInfoCache = new StructuredCloneMap({ cloneOnGet: true, cloneOnSet: false, maxSize: 24 });
 
 /**
  * Gets the world info based on chat messages.
@@ -2069,17 +2069,28 @@ export async function updateWorldInfoList() {
         const data = await result.json();
         const editorSelected = String($('#world_editor_select').find(':selected').text());
         world_names = data.world_names?.length ? data.world_names : [];
+        const globalSelect = document.getElementById('world_info');
+        const editorSelect = document.getElementById('world_editor_select');
+        const selectedSet = new Set(selected_world_info);
+
         $('#world_info').find('option[value!=""]').remove();
         $('#world_editor_select').find('option[value!=""]').remove();
 
-        world_names.forEach((item, i) => {
-            const globalListOption = new Option(item, i.toString());
-            globalListOption.selected = selected_world_info.includes(item);
-            const editorListOption = new Option(item, i.toString());
+        const globalFrag = document.createDocumentFragment();
+        const editorFrag = document.createDocumentFragment();
+        for (let i = 0; i < world_names.length; i++) {
+            const item = world_names[i];
+            const idxStr = String(i);
+            const globalListOption = new Option(item, idxStr);
+            globalListOption.selected = selectedSet.has(item);
+            globalFrag.appendChild(globalListOption);
+
+            const editorListOption = new Option(item, idxStr);
             editorListOption.selected = editorSelected === item;
-            $('#world_info').append(globalListOption);
-            $('#world_editor_select').append(editorListOption);
-        });
+            editorFrag.appendChild(editorListOption);
+        }
+        globalSelect?.appendChild(globalFrag);
+        editorSelect?.appendChild(editorFrag);
     }
 }
 
@@ -2443,9 +2454,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
             accountStorage.setItem(storageKey, e.target.value);
         },
         afterPaging: function () {
-            $('#world_popup_entries_list textarea[name="comment"]').each(function () {
-                initScrollHeight($(this));
-            });
+            void initScrollHeightBatch(document.querySelectorAll('#world_popup_entries_list textarea[name="comment"]'));
         },
     });
 
@@ -4600,6 +4609,20 @@ export async function getSortedEntries() {
             getChatLore(),
             getPersonaLore(),
         ]);
+
+        const normalizeEntryForScan = (entry) => {
+            if (!entry || typeof entry !== 'object') return entry;
+            if (entry.content === undefined || entry.content === null) entry.content = '';
+            if (entry.comment === undefined || entry.comment === null) entry.comment = '';
+            if (!Array.isArray(entry.key)) entry.key = [];
+            if (!Array.isArray(entry.keysecondary)) entry.keysecondary = [];
+            return entry;
+        };
+        for (const list of [globalLore, characterLore, chatLore, personaLore]) {
+            if (Array.isArray(list)) {
+                for (let i = 0; i < list.length; i++) normalizeEntryForScan(list[i]);
+            }
+        }
 
         await eventSource.emit(event_types.WORLDINFO_ENTRIES_LOADED, { globalLore, characterLore, chatLore, personaLore });
 

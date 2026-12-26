@@ -310,7 +310,6 @@ async function preSetupTasks() {
     const directories = await getUserDirectoriesList();
     await migrateGroupChatsMetadataFormat(directories);
     await checkForNewContent(directories);
-    await diskCache.verify(directories);
     migrateFlatSecrets(directories);
     cleanUploads();
     migrateAccessLog();
@@ -321,6 +320,13 @@ async function preSetupTasks() {
     const pluginsDirectory = path.join(serverDirectory, 'plugins');
     const cleanupPlugins = await loadPlugins(app, pluginsDirectory);
     const consoleTitle = process.title;
+
+    // Verify character disk cache in the background after non-blocking startup work so it doesn't delay port binding.
+    setImmediate(() => {
+        diskCache.verify(directories).catch((err) => {
+            console.error('Background disk cache verification failed:', err);
+        });
+    });
 
     let isExiting = false;
     const exitProcess = async () => {

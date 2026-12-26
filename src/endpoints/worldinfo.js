@@ -36,46 +36,90 @@ export function readWorldInfoFile(directories, worldInfoName, allowDummy) {
 
 export const router = express.Router();
 
+const WORLDINFO_META_CACHE_MAX = 512;
+/** @type {Map<string, { size: number, mtimeMs: number, data: { file_id: string, name: string, extensions: object } }>} */
+const worldInfoMetaCache = new Map();
+
+async function readWorldInfoMeta(filePath, fileName) {
+    const stat = await fs.promises.stat(filePath);
+    const mtimeMs = Math.trunc(stat.mtimeMs);
+    const cached = worldInfoMetaCache.get(filePath);
+    if (cached && cached.size === stat.size && cached.mtimeMs === mtimeMs) {
+        return cached.data;
+    }
+
+    const fileContents = await fs.promises.readFile(filePath, 'utf8');
+    const fileContentsParsed = tryParse(fileContents) || {};
+    const fileExtensions = fileContentsParsed?.extensions || {};
+    const fileNameWithoutExt = path.parse(fileName).name;
+    const fileData = {
+        file_id: fileNameWithoutExt,
+        name: fileContentsParsed?.name || fileNameWithoutExt,
+        extensions: _.isObjectLike(fileExtensions) ? fileExtensions : {},
+    };
+
+    if (worldInfoMetaCache.size >= WORLDINFO_META_CACHE_MAX) {
+        const oldestKey = worldInfoMetaCache.keys().next().value;
+        if (oldestKey !== undefined) worldInfoMetaCache.delete(oldestKey);
+    }
+    worldInfoMetaCache.set(filePath, { size: stat.size, mtimeMs, data: fileData });
+    return fileData;
+}
+
 router.post('/list', async (request, response) => {
     try {
-        const data = [];
         const jsonFiles = (await fs.promises.readdir(request.user.directories.worlds, { withFileTypes: true }))
             .filter((file) => file.isFile() && path.extname(file.name).toLowerCase() === '.json')
             .sort((a, b) => a.name.localeCompare(b.name));
 
-        for (const file of jsonFiles) {
-            try {
-                const filePath = path.join(request.user.directories.worlds, file.name);
-                const fileContents = await fs.promises.readFile(filePath, 'utf8');
-                const fileContentsParsed = tryParse(fileContents) || {};
-                const fileExtensions = fileContentsParsed?.extensions || {};
-                const fileNameWithoutExt = path.parse(file.name).name;
-                const fileData = {
-                    file_id: fileNameWithoutExt,
-                    name: fileContentsParsed?.name || fileNameWithoutExt,
-                    extensions: _.isObjectLike(fileExtensions) ? fileExtensions : {},
-                };
-                data.push(fileData);
-            } catch (err) {
-                console.warn(`Error reading or parsing World Info file ${file.name}:`, err);
-            }
-        }
+        const results = new Array(jsonFiles.length);
+        const concurrency = 8;
+        let cursor = 0;
 
-        return response.send(data);
+        const worker = async () => {
+            while (cursor < jsonFiles.length) {
+                const idx = cursor++;
+                const file = jsonFiles[idx];
+                try {
+                    const filePath = path.join(request.user.directories.worlds, file.name);
+                    results[idx] = await readWorldInfoMeta(filePath, file.name);
+                } catch (err) {
+                    console.warn(`Error reading or parsing World Info file ${file.name}:`, err);
+                }
+            }
+        };
+
+        await Promise.all(Array.from({ length: Math.min(concurrency, jsonFiles.length) }, () => worker()));
+        return response.send(results.filter(Boolean));
     } catch (err) {
         console.error('Error reading World Info directory:', err);
         return response.sendStatus(500);
     }
 });
 
-router.post('/get', (request, response) => {
+router.post('/get', async (request, response) => {
     if (!request.body?.name) {
         return response.sendStatus(400);
     }
 
-    const file = readWorldInfoFile(request.user.directories, request.body.name, true);
-
-    return response.send(file);
+    try {
+        const filename = sanitize(`${request.body.name}.json`);
+        const pathToWorldInfo = path.join(request.user.directories.worlds, filename);
+        let text;
+        try {
+            text = await fs.promises.readFile(pathToWorldInfo, 'utf8');
+        } catch (err) {
+            if (err?.code === 'ENOENT') {
+                console.error(`World info file ${filename} doesn't exist.`);
+                return response.send({ entries: {} });
+            }
+            throw err;
+        }
+        return response.send(JSON.parse(text));
+    } catch (err) {
+        console.error('Error reading World Info file:', err);
+        return response.sendStatus(500);
+    }
 });
 
 router.post('/delete', (request, response) => {
@@ -92,6 +136,7 @@ router.post('/delete', (request, response) => {
     }
 
     fs.unlinkSync(pathToWorldInfo);
+    worldInfoMetaCache.delete(pathToWorldInfo);
 
     return response.sendStatus(200);
 });

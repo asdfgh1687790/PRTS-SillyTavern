@@ -8,13 +8,15 @@ export class StructuredCloneMap extends Map {
     /**
      * Constructs a new StructuredCloneMap.
      * @param {object} options - Options for the map
-     * @param {boolean} options.cloneOnGet - Whether to clone the value when getting it from the map
-     * @param {boolean} options.cloneOnSet - Whether to clone the value when setting it in the map
+     * @param {boolean} [options.cloneOnGet=true] - Whether to clone the value when getting it from the map
+     * @param {boolean} [options.cloneOnSet=true] - Whether to clone the value when setting it in the map
+     * @param {number} [options.maxSize=0] - Optional LRU capacity limit (0 = unbounded)
      */
-    constructor({ cloneOnGet, cloneOnSet } = { cloneOnGet: true, cloneOnSet: true }) {
+    constructor({ cloneOnGet = true, cloneOnSet = true, maxSize = 0 } = {}) {
         super();
         this.cloneOnGet = cloneOnGet;
         this.cloneOnSet = cloneOnSet;
+        this.maxSize = Number.isInteger(maxSize) && maxSize > 0 ? maxSize : 0;
     }
 
     /**
@@ -27,12 +29,18 @@ export class StructuredCloneMap extends Map {
      * @returns {this} The updated map
      */
     set(key, value) {
-        if (!this.cloneOnSet) {
-            return super.set(key, value);
+        const stored = this.cloneOnSet ? structuredClone(value) : value;
+        if (this.maxSize > 0) {
+            if (super.has(key)) {
+                super.delete(key);
+            } else if (this.size >= this.maxSize) {
+                const oldestKey = this.keys().next().value;
+                if (oldestKey !== undefined) {
+                    super.delete(oldestKey);
+                }
+            }
         }
-
-        const clonedValue = structuredClone(value);
-        super.set(key, clonedValue);
+        super.set(key, stored);
         return this;
     }
 
@@ -46,11 +54,17 @@ export class StructuredCloneMap extends Map {
      * @returns {V | undefined} Returns the element associated with the specified key. If no element is associated with the specified key, undefined is returned.
      */
     get(key) {
-        if (!this.cloneOnGet) {
-            return super.get(key);
+        if (!super.has(key)) {
+            return undefined;
         }
-
         const value = super.get(key);
+        if (this.maxSize > 0) {
+            super.delete(key);
+            super.set(key, value);
+        }
+        if (!this.cloneOnGet) {
+            return value;
+        }
         return structuredClone(value);
     }
 }

@@ -3188,7 +3188,15 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
             }
         };
     } else {
-        const data = await response.json();
+        const rawText = await response.text();
+        let data;
+        try {
+            data = JSON.parse(rawText);
+        } catch {
+            const snippet = String(rawText || '').trim().slice(0, 200) || `HTTP ${response.status}`;
+            toastr.error(snippet, t`API returned a non-JSON response`);
+            throw new Error(`API returned non-JSON response (HTTP ${response.status}): ${snippet}`);
+        }
 
         checkQuotaError(data);
         checkModerationError(data);

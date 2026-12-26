@@ -159,6 +159,7 @@ import {
     waitUntilCondition,
     escapeRegex,
     resetScrollHeight,
+    resetScrollHeightBatch,
     onlyUnique,
     getBase64Async,
     humanFileSize,
@@ -219,6 +220,7 @@ import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
 import { NOTE_MODULE_NAME, initAuthorsNote, metadata_keys, setFloatingPrompt, shouldWIAddPrompt } from './scripts/authors-note.js';
 import { registerPromptManagerMigration } from './scripts/PromptManager.js';
 import { getRegexedString, regex_placement } from './scripts/extensions/regex/engine.js';
+import { getMessageDepth } from './scripts/message-depth.js';
 import { initLogprobs, saveLogprobsForActiveMessage } from './scripts/logprobs.js';
 import { FILTER_STATES, FILTER_TYPES, FilterHelper, isFilterState } from './scripts/filters.js';
 import { getCfgPrompt, getGuidanceScale, initCfg } from './scripts/cfg-scale.js';
@@ -243,7 +245,7 @@ import {
     updatePersonaConnectionsAvatarList,
     isPersonaPanelOpen,
 } from './scripts/personas.js';
-import { getBackgrounds, initBackgrounds, loadBackgroundSettings, background_settings } from './scripts/backgrounds.js';
+import { ensureBackgroundsLoaded, getBackgrounds, initBackgrounds, loadBackgroundSettings, background_settings } from './scripts/backgrounds.js';
 import { loader } from './scripts/action-loader.js';
 import { BulkEditOverlay } from './scripts/BulkEditOverlay.js';
 import { initTextGenModels } from './scripts/textgen-models.js';
@@ -732,10 +734,11 @@ async function firstLoadInit() {
     addDOMPurifyHooks();
     reloadMarkdownProcessor();
     applyBrowserFixes();
-    await getClientVersion();
-    await initSecrets();
-    await readSecretState();
-    await initLocales();
+    await Promise.all([
+        getClientVersion(),
+        initSecrets().then(() => readSecretState()),
+        initLocales(),
+    ]);
     initChatUtilities();
     initDefaultSlashCommands();
     initTextGenModels();
@@ -747,22 +750,27 @@ async function firstLoadInit() {
     await initExtensions();
     initExtensionSlashCommands();
     ToolManager.initToolSlashCommands();
-    await initPresetManager();
-    await initSystemMessages();
+    await Promise.all([
+        initPresetManager(),
+        initSystemMessages(),
+    ]);
     await getSettings(initLoaderHandle);
     await checkOpenRouterAuth();
     initKeyboard();
     initDynamicStyles();
     initTags();
     initBookmarks();
-    await getUserAvatars(true, user_avatar);
-    await getCharacters();
-    await getBackgrounds();
-    await initTokenizers();
+    await Promise.all([
+        getUserAvatars(true, user_avatar),
+        getCharacters(),
+        initTokenizers(),
+    ]);
     initBackgrounds();
     initAuthorsNote();
-    await initPersonas();
-    await initSlashCommandAutoComplete();
+    await Promise.all([
+        initPersonas(),
+        initSlashCommandAutoComplete(),
+    ]);
     initMacroAutoComplete();
     initWorldInfo();
     initHorde();
@@ -788,6 +796,16 @@ async function firstLoadInit() {
     await initLoaderHandle.hide();
     await fixViewport();
     await eventSource.emit(event_types.APP_READY);
+
+    // Defer loading the native background gallery until after the app is interactive (or immediately when user opens Backgrounds drawer).
+    const scheduleBackgroundsLoad = () => {
+        void ensureBackgroundsLoaded().catch((err) => console.warn('Deferred backgrounds load failed:', err));
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(scheduleBackgroundsLoad, { timeout: 2500 });
+    } else {
+        setTimeout(scheduleBackgroundsLoad, 600);
+    }
 }
 
 async function fixViewport() {
@@ -1761,9 +1779,12 @@ export async function sendTextareaMessage() {
         await newAssistantChat({ temporary: false });
     }
 
-    let generation = await Generate(generateType);
-    showSwipeButtons();
-    return generation;
+    try {
+        let generation = await Generate(generateType);
+        return generation;
+    } finally {
+        showSwipeButtons();
+    }
 }
 
 /**
@@ -1848,9 +1869,7 @@ export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, san
         }
 
         const regexPlacement = getRegexPlacement();
-        const usableMessages = chat.map((x, index) => ({ message: x, index: index })).filter(x => !x.message.is_system);
-        const indexOf = usableMessages.findIndex(x => x.index === Number(messageId));
-        const depth = messageId >= 0 && indexOf !== -1 ? (usableMessages.length - indexOf - 1) : undefined;
+        const depth = getMessageDepth(chat, messageId);
 
         mes = MessageFormatter.runStage(MessageFormatter.stage.BEFORE_REGEX, mes,
             { ch_name, isSystem, isUser, messageId, isReasoning },
@@ -7748,6 +7767,29 @@ export async function openCharacterChat(file_name) {
     chat_metadata = {};
     await getChat();
     $('#selected_chat_pole').val(file_name);
+
+    // Fast path: persist the active chat filename via lightweight attribute merge instead of
+    // re-uploading & re-encoding the full character PNG form on every chat switch.
+    const activeChar = characters[this_chid];
+    const hasPendingAvatarUpload = Boolean($('#add_avatar_button').val());
+    const hasPendingCrop = crop_data !== undefined;
+    if (activeChar?.avatar && !hasPendingAvatarUpload && !hasPendingCrop) {
+        try {
+            const res = await fetch('/api/characters/merge-attributes', {
+                method: 'POST',
+                headers: getRequestHeaders(),
+                body: JSON.stringify({
+                    avatar: activeChar.avatar,
+                    chat: file_name,
+                }),
+            });
+            if (res.ok) {
+                return;
+            }
+        } catch (err) {
+            console.warn('Fast chat pointer update failed, falling back to full save:', err);
+        }
+    }
     await createOrEditCharacter(new CustomEvent('newChat'));
 }
 
@@ -8637,18 +8679,22 @@ export function selectRightMenuWithAnimation(selectedMenuId) {
     };
     $('#result_info').toggle(selectedMenuId === 'rm_ch_create_block');
     document.querySelectorAll('#right-nav-panel .right_menu').forEach((menu) => {
-        $(menu).css('display', 'none');
-
         if (selectedMenuId && selectedMenuId.replace('#', '') === menu.id) {
             const mode = displayModes[menu.id] ?? 'block';
-            $(menu).css('display', mode);
-            $(menu).css('opacity', 0.0);
-            $(menu).transition({
-                opacity: 1.0,
-                duration: animation_duration,
-                easing: animation_easing,
-                complete: function () { },
-            });
+            if (animation_duration > 0) {
+                $(menu).css('display', mode);
+                $(menu).css('opacity', 0.0);
+                $(menu).transition({
+                    opacity: 1.0,
+                    duration: animation_duration,
+                    easing: animation_easing,
+                    complete: function () { },
+                });
+            } else {
+                $(menu).css({ display: mode, opacity: '' });
+            }
+        } else {
+            $(menu).css('display', 'none');
         }
     });
 }
@@ -10945,6 +10991,20 @@ function doDrawerOpenClick() {
     doNavbarIconClick.call(drawerToggle);
 }
 
+function syncFloatingOverlayBodyClass() {
+    const hasOverlay = Boolean(
+        document.querySelector('.drawer-content.maximized, .drawer-content.open, #character_popup.open'),
+    );
+    document.body.classList.toggle('st-has-floating-overlay', hasOverlay);
+    const topHolder = document.getElementById('top-settings-holder');
+    if (topHolder) {
+        const hasCenterDrawer = Boolean(
+            topHolder.querySelector('.drawer-content.openDrawer:not(.fillLeft):not(.fillRight)'),
+        );
+        topHolder.classList.toggle('st-has-center-drawer', hasCenterDrawer);
+    }
+}
+
 /**
  * Event handler to open or close a navbar drawer when a navbar icon is clicked.
  * Handles click events on .drawer-toggle elements.
@@ -10970,22 +11030,24 @@ export async function doNavbarIconClick() {
         }
         icon.toggleClass('openIcon closedIcon');
         drawer.toggleClass('openDrawer closedDrawer');
+        syncFloatingOverlayBodyClass();
 
         if (targetDrawerID === 'right-nav-panel') {
             favsToHotswap();
             $('#rm_print_characters_block').trigger('scroll');
+        } else if (targetDrawerID === 'Backgrounds') {
+            void ensureBackgroundsLoaded();
         }
 
         // Set the height of "autoSetHeight" textareas within the drawer to their scroll height
         if (!CSS.supports('field-sizing', 'content')) {
             const textareas = $(this).closest('.drawer').find('.drawer-content textarea.autoSetHeight');
-            for (const textarea of textareas) {
-                await resetScrollHeight($(textarea));
-            }
+            resetScrollHeightBatch(textareas);
         }
     } else if (drawerWasOpenAlready) {
         icon.toggleClass('closedIcon openIcon');
         drawer.toggleClass('closedDrawer openDrawer');
+        syncFloatingOverlayBodyClass();
     }
 }
 
@@ -11158,7 +11220,12 @@ jQuery(async function () {
 
     const userInputGenerateMutex = new SimpleMutex(sendTextareaMessage);
     $('#send_but').on('click', async function () {
-        await userInputGenerateMutex.update();
+        try {
+            await userInputGenerateMutex.update();
+        } catch (err) {
+            // Generation errors are already surfaced to the user via toastr/onError; prevent noisy unhandledrejection logs.
+            console.debug('Generation ended with error:', err?.message || err);
+        }
     });
 
     //menu buttons setup
@@ -11330,6 +11397,7 @@ jQuery(async function () {
         if (!is_advanced_char_open) {
             is_advanced_char_open = true;
             $('#character_popup').css({ 'display': 'flex', 'opacity': 0.0 }).addClass('open');
+            document.body.classList.add('st-has-floating-overlay');
             $('#character_popup').transition({
                 opacity: 1.0,
                 duration: animation_duration,
@@ -11338,11 +11406,14 @@ jQuery(async function () {
         } else {
             is_advanced_char_open = false;
             $('#character_popup').css('display', 'none').removeClass('open');
+            syncFloatingOverlayBodyClass();
         }
     });
 
     $('#character_cross').on('click', function () {
         is_advanced_char_open = false;
+        $('#character_popup').removeClass('open');
+        syncFloatingOverlayBodyClass();
         $('#character_popup').transition({
             opacity: 0,
             duration: animation_duration,
@@ -11353,7 +11424,8 @@ jQuery(async function () {
 
     $('#character_popup_ok').on('click', function () {
         is_advanced_char_open = false;
-        $('#character_popup').css('display', 'none');
+        $('#character_popup').css('display', 'none').removeClass('open');
+        syncFloatingOverlayBodyClass();
     });
 
     $('#dialogue_popup_ok').on('click', async function (_e) {
@@ -12209,9 +12281,7 @@ jQuery(async function () {
         // Set the height of "autoSetHeight" textareas within the inline-drawer to their scroll height
         if (!CSS.supports('field-sizing', 'content')) {
             const textareas = drawerContent.find('textarea.autoSetHeight');
-            for (const textarea of textareas) {
-                await resetScrollHeight($(textarea));
-            }
+            resetScrollHeightBatch(textareas);
         }
     });
 
@@ -12220,6 +12290,7 @@ jQuery(async function () {
         icon.toggleClass('fa-window-maximize fa-window-restore');
         const drawerContent = $(this).closest('.drawer-content');
         drawerContent.toggleClass('maximized');
+        syncFloatingOverlayBodyClass();
         const drawerId = drawerContent.attr('id');
         resetMovableStyles(drawerId);
     });

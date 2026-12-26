@@ -705,6 +705,30 @@ function renderChatBackgrounds(backgrounds) {
     activateLazyLoader();
 }
 
+let backgroundsLoadPromise = null;
+let backgroundsLoaded = false;
+
+/**
+ * Loads the background gallery once (deduplicating concurrent calls).
+ * Used to keep initial boot fast while ensuring the gallery is ready on drawer open or idle.
+ * @returns {Promise<void>}
+ */
+export function ensureBackgroundsLoaded() {
+    if (backgroundsLoaded) {
+        return Promise.resolve();
+    }
+    if (!backgroundsLoadPromise) {
+        backgroundsLoadPromise = getBackgrounds()
+            .then(() => {
+                backgroundsLoaded = true;
+            })
+            .finally(() => {
+                backgroundsLoadPromise = null;
+            });
+    }
+    return backgroundsLoadPromise;
+}
+
 export async function getBackgrounds() {
     const response = await fetch('/api/backgrounds/all', {
         method: 'POST',
@@ -712,6 +736,7 @@ export async function getBackgrounds() {
         body: JSON.stringify({}),
     });
     if (response.ok) {
+        backgroundsLoaded = true;
         const { images, config } = await response.json();
         Object.assign(THUMBNAIL_CONFIG, config);
         cachedSystemBackgrounds = images;
@@ -722,10 +747,8 @@ export async function getBackgrounds() {
             }
         }
 
-        // Load folders first so getFilteredImages() works correctly in folder view
-        await loadFolders();
-
-        await preloadImageMetadata();
+        // Load folders and image metadata in parallel before rendering thumbnails
+        await Promise.all([loadFolders(), preloadImageMetadata()]);
 
         // Render only filtered images if inside a folder, otherwise all
         renderSystemBackgrounds(getFilteredImages());

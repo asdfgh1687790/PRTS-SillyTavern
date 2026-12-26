@@ -4,9 +4,27 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 
+function resolveConfiguredPort() {
+    try {
+        const cfgPath = path.join(ST_DIR, 'config.yaml');
+        if (fs.existsSync(cfgPath)) {
+            const text = fs.readFileSync(cfgPath, 'utf8');
+            const m = text.match(/^port:\s*(\d+)/m);
+            if (m) {
+                const parsed = Number(m[1]);
+                if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536) return parsed;
+            }
+        }
+    } catch {
+        // fallback to default
+    }
+    return 8000;
+}
+
 const ST_DIR = __dirname;
-const PORT = 8000;
+const PORT = resolveConfiguredPort();
 const APP_URL = `http://127.0.0.1:${PORT}/`;
+const PROBE_URL = `http://127.0.0.1:${PORT}/csrf-token`;
 const PROFILE_DIR = path.join(ST_DIR, '.prts-app-profile');
 const SERVER_LOG = path.join(ST_DIR, '.prts-app-server.log');
 const LAUNCHER_LOG = path.join(ST_DIR, '.prts-app-launcher.log');
@@ -31,15 +49,45 @@ function log(msg) {
     }
 }
 
-function checkServerReady() {
+function probeSillyTavernReady() {
     return new Promise((resolve) => {
-        const req = http.get(APP_URL, { timeout: 1200 }, (res) => {
-            res.resume();
-            resolve(res.statusCode >= 200 && res.statusCode < 500);
+        const req = http.get(PROBE_URL, { timeout: 1000 }, (res) => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', (chunk) => { if (body.length < 512) body += chunk; });
+            res.on('end', () => {
+                // SillyTavern returns JSON containing {"token":...} (or 401/403 when auth/whitelist is enabled)
+                const isJsonToken = res.statusCode === 200 && body.includes('"token"');
+                const isProtectedSt = (res.statusCode === 401 || res.statusCode === 403)
+                    && /SillyTavern|Basic realm/i.test(String(res.headers['www-authenticate'] || '') + body);
+                if (isJsonToken || isProtectedSt) {
+                    resolve({ ready: true, occupiedByOther: false });
+                } else {
+                    resolve({ ready: false, occupiedByOther: true, statusCode: res.statusCode });
+                }
+            });
         });
-        req.on('error', () => resolve(false));
-        req.on('timeout', () => { req.destroy(); resolve(false); });
+        req.on('error', () => resolve({ ready: false, occupiedByOther: false }));
+        req.on('timeout', () => { req.destroy(); resolve({ ready: false, occupiedByOther: false }); });
     });
+}
+
+function showWindowsErrorBox(title, message) {
+    if (process.platform !== 'win32') return;
+    try {
+        const esc = (s) => String(s || '').replace(/'/g, "''");
+        execFileSync(
+            'powershell.exe',
+            [
+                '-NoProfile',
+                '-Command',
+                `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('${esc(message)}', '${esc(title)}', 'OK', 'Error') | Out-Null`,
+            ],
+            { stdio: 'ignore', windowsHide: true, timeout: 15000 },
+        );
+    } catch {
+        // ignore UI dialog failure
+    }
 }
 
 function findBrowserExecutable() {
@@ -57,13 +105,17 @@ function findBrowserExecutable() {
     return null;
 }
 
-async function waitForServer(timeoutMs = 35000) {
+async function waitForServer(serverProc, timeoutMs = 35000) {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
-        if (await checkServerReady()) return true;
-        await new Promise((r) => setTimeout(r, 350));
+        if (serverProc && serverProc.exitCode !== null) {
+            return { ok: false, exitedEarly: true, exitCode: serverProc.exitCode };
+        }
+        const probe = await probeSillyTavernReady();
+        if (probe.ready) return { ok: true };
+        await new Promise((r) => setTimeout(r, 120));
     }
-    return false;
+    return { ok: false, exitedEarly: false };
 }
 
 function killProcessTree(pid) {
@@ -153,24 +205,62 @@ async function main() {
 
     let serverProc = null;
     let startedHere = false;
+    let shuttingDown = false;
+    const HOT_RESTART_EXIT_CODE = 42;
 
-    if (await checkServerReady()) {
-        log('Detected existing SillyTavern backend on port 8000; reusing it.');
-    } else {
+    const spawnBackend = () => {
         const heapMb = resolveHeapLimitMb();
-        log(`Starting SillyTavern backend silently (heap=${heapMb}MB)...`);
+        log(`Starting SillyTavern backend silently (port=${PORT}, heap=${heapMb}MB)...`);
         const logFd = fs.openSync(SERVER_LOG, 'w');
-        serverProc = spawn(process.execPath, [`--max-old-space-size=${heapMb}`, path.join(ST_DIR, 'server.js'), '--browserLaunchEnabled=false'], {
+        const proc = spawn(process.execPath, [`--max-old-space-size=${heapMb}`, path.join(ST_DIR, 'server.js'), '--browserLaunchEnabled=false'], {
             cwd: ST_DIR,
+            env: {
+                ...process.env,
+                PRTS_HOT_RESTART_SUPPORTED: '1',
+            },
             stdio: ['ignore', logFd, logFd],
             windowsHide: true,
         });
+        proc.on('exit', (code) => {
+            if (shuttingDown || serverProc !== proc) return;
+            if (code === HOT_RESTART_EXIT_CODE) {
+                log('Hot-update restart requested (exit code 42); relaunching backend...');
+                setTimeout(() => {
+                    if (!shuttingDown) {
+                        serverProc = spawnBackend();
+                    }
+                }, 400);
+            }
+        });
+        return proc;
+    };
+
+    const initialProbe = await probeSillyTavernReady();
+    if (initialProbe.ready) {
+        log(`Detected existing SillyTavern backend on port ${PORT}; reusing it.`);
+    } else if (initialProbe.occupiedByOther) {
+        const msg = `本地端口 ${PORT} 已被其他非酒馆程序占用（HTTP ${initialProbe.statusCode}）。\n\n请关闭占用端口 ${PORT} 的程序，或在 config.yaml 中修改 port 后重新启动。`;
+        log(`ERROR: Port ${PORT} occupied by non-SillyTavern service (status=${initialProbe.statusCode}).`);
+        appendStartupErrorLog(`端口 ${PORT} 被其他程序占用`, msg);
+        showWindowsErrorBox('PRTS-SillyTavern 启动受阻', msg);
+        process.exit(1);
+    } else {
+        serverProc = spawnBackend();
         startedHere = true;
-        const ok = await waitForServer(35000);
-        if (!ok) {
-            log('ERROR: SillyTavern backend did not respond within 35s.');
-            appendStartupErrorLog('后端服务在 35 秒内未响应（可能端口 8000 被占用或服务端启动崩溃）', readServerLogTail());
+        const waitRes = await waitForServer(serverProc, 35000);
+        if (!waitRes.ok) {
+            const tail = readServerLogTail(1500);
+            const reason = waitRes.exitedEarly
+                ? `酒馆后端启动失败并提前退出（退出码 ${waitRes.exitCode}）。`
+                : `酒馆后端在 35 秒内未响应（端口 ${PORT}）。`;
+            log(`ERROR: ${reason}`);
+            appendStartupErrorLog(reason, readServerLogTail());
+            shuttingDown = true;
             killProcessTree(serverProc.pid);
+            showWindowsErrorBox(
+                'PRTS-SillyTavern 启动失败',
+                `${reason}\n\n详细日志已写入「错误日志\\启动失败.log」。\n\n最近输出：\n${tail.slice(-500)}`,
+            );
             process.exit(1);
         }
         log(`SillyTavern backend ready (pid=${serverProc.pid}).`);
@@ -210,6 +300,7 @@ async function main() {
     });
 
     const cleanup = () => {
+        shuttingDown = true;
         if (startedHere && serverProc) {
             log(`Stopping SillyTavern backend (pid=${serverProc.pid}).`);
             killProcessTree(serverProc.pid);

@@ -344,7 +344,11 @@ export function getRegexedString(rawString, placement, { characterOverride, isMa
     }
 
     const allRegex = getRegexScripts({ allowedOnly: true });
-    allRegex.forEach((script) => {
+    for (let i = 0; i < allRegex.length; i++) {
+        const script = allRegex[i];
+        if (!script || script.disabled || !script.findRegex) {
+            continue;
+        }
         if (
             // Script applies to Markdown and input is Markdown
             (script.markdownOnly && isMarkdown) ||
@@ -354,31 +358,36 @@ export function getRegexedString(rawString, placement, { characterOverride, isMa
             (!script.markdownOnly && !script.promptOnly && !isMarkdown && !isPrompt)
         ) {
             if (isEdit && !script.runOnEdit) {
-                console.debug(`getRegexedString: Skipping script ${script.scriptName} because it does not run on edit`);
-                return;
+                continue;
+            }
+
+            if (!Array.isArray(script.placement) || !script.placement.includes(placement)) {
+                continue;
             }
 
             // Check if the depth is within the min/max depth
             if (typeof depth === 'number') {
                 if (!isNaN(script.minDepth) && script.minDepth !== null && script.minDepth >= -1 && depth < script.minDepth) {
-                    console.debug(`getRegexedString: Skipping script ${script.scriptName} because depth ${depth} is less than minDepth ${script.minDepth}`);
-                    return;
+                    continue;
                 }
 
                 if (!isNaN(script.maxDepth) && script.maxDepth !== null && script.maxDepth >= 0 && depth > script.maxDepth) {
-                    console.debug(`getRegexedString: Skipping script ${script.scriptName} because depth ${depth} is greater than maxDepth ${script.maxDepth}`);
-                    return;
+                    continue;
                 }
             }
 
-            if (script.placement.includes(placement)) {
-                finalString = runRegexScript(script, finalString, { characterOverride });
+            finalString = runRegexScript(script, finalString, { characterOverride });
+            if (!finalString) {
+                break;
             }
         }
-    });
+    }
 
     return finalString;
 }
+
+const GROUP_REF_REGEX = /\$(\d+)|\$<([^>]+)>/g;
+const MATCH_MACRO_REGEX = /{{match}}/gi;
 
 /**
  * Runs the provided regex script on the given string
@@ -415,11 +424,22 @@ export function runRegexScript(regexScript, rawString, { characterOverride } = {
         return newString;
     }
 
+    const rawReplace = typeof regexScript.replaceString === 'string' ? regexScript.replaceString : '';
+    const hasMatchMacro = rawReplace.includes('{{') && MATCH_MACRO_REGEX.test(rawReplace);
+    MATCH_MACRO_REGEX.lastIndex = 0;
+    const normalizedReplace = hasMatchMacro ? rawReplace.replace(MATCH_MACRO_REGEX, '$0') : rawReplace;
+    const hasGroupRefs = normalizedReplace.includes('$');
+    const trimStrings = Array.isArray(regexScript.trimStrings) && regexScript.trimStrings.length > 0
+        ? regexScript.trimStrings
+        : null;
+
     // Run replacement. Currently does not support the Overlay strategy
     newString = rawString.replace(findRegex, function (match) {
-        const args = [...arguments];
-        const replaceString = regexScript.replaceString.replace(/{{match}}/gi, '$0');
-        const replaceWithGroups = replaceString.replaceAll(/\$(\d+)|\$<([^>]+)>/g, (_, num, groupName) => {
+        if (!hasGroupRefs) {
+            return substituteParams(normalizedReplace);
+        }
+        const args = arguments;
+        const replaceWithGroups = normalizedReplace.replaceAll(GROUP_REF_REGEX, (_, num, groupName) => {
             if (num) {
                 // Handle numbered capture groups ($1, $2, etc.)
                 match = args[Number(num)];
@@ -435,9 +455,7 @@ export function runRegexScript(regexScript, rawString, { characterOverride } = {
             }
 
             // Remove trim strings from the match
-            const filteredMatch = filterString(match, regexScript.trimStrings, { characterOverride });
-
-            return filteredMatch;
+            return trimStrings ? filterString(match, trimStrings, { characterOverride }) : match;
         });
 
         // Substitute at the end
@@ -455,11 +473,14 @@ export function runRegexScript(regexScript, rawString, { characterOverride } = {
  * @returns {string} The filtered string
  */
 function filterString(rawString, trimStrings, { characterOverride } = {}) {
+    if (!trimStrings || trimStrings.length === 0) return rawString;
     let finalString = rawString;
-    trimStrings.forEach((trimString) => {
-        const subTrimString = substituteParams(trimString, { name2Override: characterOverride });
-        finalString = finalString.replaceAll(subTrimString, '');
-    });
+    for (let i = 0; i < trimStrings.length; i++) {
+        const subTrimString = substituteParams(trimStrings[i], { name2Override: characterOverride });
+        if (subTrimString) {
+            finalString = finalString.replaceAll(subTrimString, '');
+        }
+    }
 
     return finalString;
 }

@@ -1,6 +1,6 @@
 # PRTS-SillyTavern 分发测试包使用说明
 
-**版本：v2.2.1** · 基于 SillyTavern 定制 · 明日方舟「空弦 / 寒芒克洛丝 / 夕」主题桌面/安卓客户端 · 内置 Robin2API / AutoClaw2API 反代中枢
+**版本：v2.3.0** · 基于 SillyTavern 定制 · 明日方舟「空弦 / 寒芒克洛丝 / 夕」主题桌面/安卓客户端 · 内置预设切片缝合工坊 · 角色卡书柜与全界面懒人精简 · 双引擎一键热更新 · Robin2API / AutoClaw2API 反代中枢
 
 ---
 

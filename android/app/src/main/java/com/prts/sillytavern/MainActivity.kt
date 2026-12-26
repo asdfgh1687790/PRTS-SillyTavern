@@ -3,6 +3,7 @@ package com.prts.sillytavern
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -10,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
@@ -36,8 +38,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -156,6 +161,29 @@ class MainActivity : AppCompatActivity() {
 
         observeServerState()
         ServerService.start(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Pause active video wallpapers on backgrounding to cut GPU/battery drain without stopping Node or generation.
+        if (::webView.isInitialized && webView.visibility == View.VISIBLE) {
+            webView.evaluateJavascript("document.getElementById('ak-full-bg-video')?.pause?.();", null)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized && webView.visibility == View.VISIBLE) {
+            webView.evaluateJavascript("window.__prtsOnResume?.();", null)
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW && ::webView.isInitialized) {
+            webView.clearCache(false)
+            webView.evaluateJavascript("window.__prtsOnMemoryTrim?.();", null)
+        }
     }
 
     private fun buildSplashOverlay(): LinearLayout {
@@ -336,20 +364,49 @@ class MainActivity : AppCompatActivity() {
             if (url.startsWith("blob:")) {
                 val filename = URLUtil.guessFileName(url, contentDisposition, mimeType)
                     .ifBlank { "prts-export.zip" }
-                val safeName = filename.replace("'", "")
+                val safeName = filename.replace("\\", "\\\\").replace("'", "\\'")
+                val safeMime = (mimeType ?: "application/octet-stream").replace("'", "")
+                val safeUrl = url.replace("'", "")
+                // Stream blob in 256KB chunks across JS bridge so large backups/exports never OOM WebView or JVM heap.
                 wv.evaluateJavascript(
                     """
                     (async function() {
+                        const bridge = window.PrtsAndroidBridge;
+                        if (!bridge) return;
+                        let transferId = '';
                         try {
-                            const r = await fetch('$url');
-                            const b = await r.blob();
-                            const fr = new FileReader();
-                            fr.onloadend = () => {
-                                const b64 = String(fr.result || '').split(',')[1] || '';
-                                window.PrtsAndroidBridge?.saveBase64File('$safeName', b64);
-                            };
-                            fr.readAsDataURL(b);
-                        } catch (e) {}
+                            const r = await fetch('$safeUrl');
+                            const blob = await r.blob();
+                            if (typeof bridge.beginChunkedSave === 'function') {
+                                transferId = bridge.beginChunkedSave('$safeName', '$safeMime');
+                                if (!transferId) return;
+                                const chunkSize = 262144;
+                                for (let offset = 0; offset < blob.size; offset += chunkSize) {
+                                    const slice = blob.slice(offset, Math.min(offset + chunkSize, blob.size));
+                                    const buf = new Uint8Array(await slice.arrayBuffer());
+                                    let bin = '';
+                                    const step = 32768;
+                                    for (let i = 0; i < buf.length; i += step) {
+                                        bin += String.fromCharCode.apply(null, buf.subarray(i, i + step));
+                                    }
+                                    if (!bridge.appendChunkBase64(transferId, btoa(bin))) {
+                                        throw new Error('Chunk write failed');
+                                    }
+                                }
+                                bridge.finishChunkedSave(transferId, '$safeName');
+                            } else {
+                                const fr = new FileReader();
+                                fr.onloadend = () => {
+                                    const b64 = String(fr.result || '').split(',')[1] || '';
+                                    bridge.saveBase64File('$safeName', b64);
+                                };
+                                fr.readAsDataURL(blob);
+                            }
+                        } catch (e) {
+                            if (transferId && typeof bridge.abortChunkedSave === 'function') {
+                                bridge.abortChunkedSave(transferId);
+                            }
+                        }
                     })();
                     """.trimIndent(),
                     null,
@@ -421,23 +478,108 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private class ActiveDownload(
+        val stream: OutputStream,
+        val displayName: String,
+        val mediaUri: Uri? = null,
+        val legacyFile: File? = null,
+    )
+
     inner class AndroidDownloadBridge {
+        private val activeDownloads = ConcurrentHashMap<String, ActiveDownload>()
+
+        private fun openDownloadTarget(filename: String, mimeType: String): ActiveDownload {
+            val safeName = filename.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "prts-export.bin" }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("无法创建下载文件")
+                val raw = contentResolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("无法打开下载输出流")
+                return ActiveDownload(BufferedOutputStream(raw, 65536), safeName, mediaUri = uri)
+            }
+            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            dir.mkdirs()
+            val outFile = File(dir, safeName)
+            return ActiveDownload(BufferedOutputStream(FileOutputStream(outFile), 65536), safeName, legacyFile = outFile)
+        }
+
         @JavascriptInterface
-        fun saveBase64File(filename: String, base64Data: String) {
-            try {
-                val bytes = Base64.decode(base64Data, Base64.DEFAULT)
-                val safeName = filename.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "prts-export.bin" }
-                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                dir.mkdirs()
-                val outFile = File(dir, safeName)
-                FileOutputStream(outFile).use { it.write(bytes) }
+        fun beginChunkedSave(filename: String, mimeType: String): String {
+            return try {
+                val id = "dl_${System.nanoTime()}"
+                activeDownloads[id] = openDownloadTarget(filename, mimeType)
+                id
+            } catch (e: Throwable) {
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity, "已保存到下载目录：$safeName", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "创建下载失败：${e.message}", Toast.LENGTH_LONG).show()
+                }
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun appendChunkBase64(transferId: String, base64Chunk: String): Boolean {
+            val target = activeDownloads[transferId] ?: return false
+            return try {
+                if (base64Chunk.isNotEmpty()) {
+                    val bytes = Base64.decode(base64Chunk, Base64.DEFAULT)
+                    target.stream.write(bytes)
+                }
+                true
+            } catch (e: Throwable) {
+                abortChunkedSave(transferId)
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "写入下载失败：${e.message}", Toast.LENGTH_LONG).show()
+                }
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun finishChunkedSave(transferId: String, filename: String) {
+            val target = activeDownloads.remove(transferId) ?: return
+            try {
+                target.stream.flush()
+                target.stream.close()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && target.mediaUri != null) {
+                    val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                    contentResolver.update(target.mediaUri, values, null, null)
+                }
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "已保存到下载目录：${target.displayName}", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     Toast.makeText(this@MainActivity, "保存失败：${e.message}", Toast.LENGTH_LONG).show()
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun abortChunkedSave(transferId: String) {
+            val target = activeDownloads.remove(transferId) ?: return
+            try { target.stream.close() } catch (_: Throwable) {}
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && target.mediaUri != null) {
+                    contentResolver.delete(target.mediaUri, null, null)
+                } else {
+                    target.legacyFile?.delete()
+                }
+            } catch (_: Throwable) {}
+        }
+
+        @JavascriptInterface
+        fun saveBase64File(filename: String, base64Data: String) {
+            val id = beginChunkedSave(filename, "application/octet-stream")
+            if (id.isEmpty()) return
+            if (appendChunkBase64(id, base64Data)) {
+                finishChunkedSave(id, filename)
             }
         }
     }

@@ -302,6 +302,8 @@ async function RA_autoloadchat() {
     }
 }
 
+let lastFavsHotswapSignature = null;
+
 export async function favsToHotswap() {
     const entities = getEntitiesList({ doFilter: false });
     const container = $('#right-nav-panel .hotswap');
@@ -310,6 +312,12 @@ export async function favsToHotswap() {
     // 25 is roughly calculated as the maximum number of favs that can fit an ultrawide monitor with the default theme
     const FAVS_LIMIT = 25;
     const favs = entities.filter(x => x.item.fav || x.item.fav == 'true').slice(0, FAVS_LIMIT);
+
+    const signature = favs.map(x => `${x.type}:${x.id}:${x.item?.avatar || ''}:${x.item?.name || ''}`).join('|');
+    if (signature === lastFavsHotswapSignature && container.children().length > 0) {
+        return;
+    }
+    lastFavsHotswapSignature = signature;
 
     //helpful instruction message if no characters are favorited
     if (favs.length == 0) {
