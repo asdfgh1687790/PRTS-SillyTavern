@@ -19,7 +19,8 @@ import {
     renameGroupOrCharacterChat,
     selectCharacterById,
 } from '../../../../../script.js';
-import { getAuthHeadersJson } from './constants.js';
+import { getAuthHeadersJson, isMobileViewport } from './constants.js';
+import { closeActiveStudio, presentStudio } from './studio-host.js';
 import { getCharacterBoundWorldName, normalizeChatList, selectChatIdsForCleanup } from './studio-helpers.js';
 
 export { normalizeChatList, selectChatIdsForCleanup };
@@ -192,18 +193,11 @@ export async function quickDeleteCharacter(avatarFileName, charName = '', { dele
     }
 }
 
-let activeChatManagerPopup = null;
-
 /**
  * Opens the full-featured PRTS Character & Chat Archive Manager modal.
  * @param {string | number | null} [preferredCharIdx]
  */
 export async function openChatManagerStudio(preferredCharIdx = null) {
-    if (activeChatManagerPopup) {
-        try { activeChatManagerPopup.complete(null); } catch { /* ignore */ }
-        activeChatManagerPopup = null;
-    }
-
     const ctx = getContext();
     const chars = Array.isArray(ctx?.characters) ? ctx.characters : [];
     const activeChid = ctx?.characterId !== undefined && ctx?.characterId !== null ? Number(ctx.characterId) : -1;
@@ -219,29 +213,38 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
     let loadingChats = false;
     let selectedChatIds = new Set();
     let renamingChatId = null;
+    let mobileTab = selectedChid >= 0 ? 'chats' : 'chars';
 
     const root = document.createElement('div');
-    root.className = 'ak-studio';
+    root.className = 'ak-studio ak-dual-pane-studio';
+    root.dataset.mobileTab = mobileTab;
     root.innerHTML = `
         <div class="ak-studio-top">
             <div class="ak-studio-brand">
                 <span class="ak-strip-badge">STUDIO</span>
-                <strong>角色卡与对话测试管理台</strong>
+                <strong>角色卡与对话管理</strong>
             </div>
             <div class="ak-studio-top-actions">
                 <button type="button" class="ak-strip-btn is-primary" id="ak-cm-import-char">
-                    <i class="fa-solid fa-file-import"></i><span>一键导入角色卡</span>
+                    <i class="fa-solid fa-file-import"></i><span>导入角色卡</span>
                 </button>
                 <button type="button" class="ak-strip-btn" id="ak-cm-open-world" title="一键直达当前角色绑定的世界书（在独立世界书工坊打开）">
                     <i class="fa-solid fa-book-open"></i><span id="ak-cm-open-world-lbl">角色世界书</span>
                 </button>
                 <button type="button" class="ak-strip-btn" id="ak-cm-replace-char" title="用新版文件覆盖当前选中角色卡，保留全部聊天存档">
-                    <i class="fa-solid fa-arrows-rotate"></i><span>覆盖更新此卡</span>
+                    <i class="fa-solid fa-arrows-rotate"></i><span>覆盖更新</span>
                 </button>
                 <button type="button" class="ak-strip-btn ak-btn-danger" id="ak-cm-delete-char" title="删除当前选中角色卡">
-                    <i class="fa-solid fa-trash-can"></i><span>删除此卡</span>
+                    <i class="fa-solid fa-trash-can"></i><span>删卡</span>
+                </button>
+                <button type="button" class="ak-strip-btn ak-m-close-btn" id="ak-cm-close-sheet" title="返回聊天" aria-label="返回聊天">
+                    <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
+        </div>
+        <div class="ak-m-step-bar" role="tablist">
+            <button type="button" data-cm-mtab="chars">1. 选角色</button>
+            <button type="button" data-cm-mtab="chats">2. 对话存档</button>
         </div>
         <div class="ak-studio-grid-2">
             <div class="ak-studio-pane">
@@ -373,7 +376,9 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
             row.querySelector('.ak-studio-item-title').textContent = c.name;
             row.querySelector('.ak-studio-item-sub').textContent = c.avatar || '';
             row.addEventListener('click', () => {
-                if (selectedChid === idx) return;
+                const changed = selectedChid !== idx;
+                if (isMobileViewport()) setMobileTab('chats');
+                if (!changed) return;
                 selectedChid = idx;
                 selectedChatIds.clear();
                 renamingChatId = null;
@@ -487,7 +492,7 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
                             await selectCharacterById(String(selectedChid), { switchMenu: false });
                         }
                         await openCharacterChat(item.fileId);
-                        activeChatManagerPopup?.complete?.(null);
+                        await closeActiveStudio(true);
                     } catch (err) {
                         window.toastr?.error?.(`切换对话失败：${err?.message || err}`);
                     }
@@ -655,7 +660,7 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
             if (Number(getContext()?.characterId) !== selectedChid) {
                 await selectCharacterById(String(selectedChid), { switchMenu: false });
             }
-            activeChatManagerPopup?.complete?.(null);
+            await closeActiveStudio(true);
             const wsMod = await import('./worldbook-studio.js');
             if (!boundWorld) {
                 window.toastr?.info?.(`「${ch.name}」暂未绑定专属世界书，已在工坊打开，可一键绑定任意世界书`);
@@ -706,7 +711,7 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
                 await selectCharacterById(String(selectedChid), { switchMenu: false });
             }
             await doNewChat({ deleteCurrentChat: false });
-            activeChatManagerPopup?.complete?.(null);
+            await closeActiveStudio(true);
             window.toastr?.success?.(`已为「${ch.name}」开启全新测试对话`);
         } catch (err) {
             window.toastr?.error?.(`新开对话失败：${err?.message || err}`);
@@ -775,22 +780,28 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
         window.toastr?.success?.(`批量清理完成：已删除 ${deleted} 段对话${failed > 0 ? `（${failed} 段失败）` : ''}`);
     });
 
+    const setMobileTab = (tab) => {
+        mobileTab = tab === 'chars' ? 'chars' : 'chats';
+        root.dataset.mobileTab = mobileTab;
+        root.querySelectorAll('[data-cm-mtab]').forEach((b) => {
+            b.classList.toggle('is-active', b.dataset.cmMtab === mobileTab);
+        });
+    };
+
+    root.querySelectorAll('[data-cm-mtab]').forEach((b) => {
+        b.addEventListener('click', () => setMobileTab(b.dataset.cmMtab || 'chats'));
+    });
+    root.querySelector('#ak-cm-close-sheet')?.addEventListener('click', () => {
+        void closeActiveStudio(true);
+    });
+
+    setMobileTab(mobileTab);
     renderCharList();
     void loadChatsForSelectedChar();
 
-    const popup = new Popup(root, POPUP_TYPE.TEXT, '', {
-        wide: true,
-        wider: true,
-        large: true,
+    await presentStudio({
+        id: 'chat-manager',
+        root,
         okButton: '关闭管理台',
-        cancelButton: false,
-        allowHorizontalScrolling: false,
-        allowVerticalScrolling: false,
-        onClose: () => {
-            if (activeChatManagerPopup === popup) activeChatManagerPopup = null;
-        },
     });
-    popup.dlg?.classList?.add('ak-studio-dialog');
-    activeChatManagerPopup = popup;
-    await popup.show();
 }

@@ -5,8 +5,9 @@
  */
 
 import { getContext } from '../../../../extensions.js';
-import { POPUP_TYPE, Popup } from '../../../../popup.js';
+import { Popup } from '../../../../popup.js';
 import { DATA_SYNC_API } from './constants.js';
+import { closeActiveStudio, presentStudio } from './studio-host.js';
 
 function formatBytes(bytes) {
     const n = Number(bytes) || 0;
@@ -16,31 +17,33 @@ function formatBytes(bytes) {
     return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-let activeSyncPopup = null;
-
 export async function openDataSyncStudio() {
-    if (activeSyncPopup) {
-        try { activeSyncPopup.complete(null); } catch { /* ignore */ }
-        activeSyncPopup = null;
-    }
-
     let summary = null;
     let selectedFile = null;
     let busy = false;
+    let mobileTab = 'export';
 
     const root = document.createElement('div');
-    root.className = 'ak-studio';
+    root.className = 'ak-studio ak-dual-pane-studio';
+    root.dataset.mobileTab = mobileTab;
     root.innerHTML = `
         <div class="ak-studio-top">
             <div class="ak-studio-brand">
                 <span class="ak-strip-badge">DATA SYNC</span>
-                <strong>酒馆数据一键导入 / 导出中心（换机 / 备份神器）</strong>
+                <strong>数据导入 / 导出中心</strong>
             </div>
             <div class="ak-studio-top-actions">
                 <button type="button" class="ak-strip-btn" id="ak-ds-refresh">
                     <i class="fa-solid fa-rotate"></i><span>重新统计</span>
                 </button>
+                <button type="button" class="ak-strip-btn ak-m-close-btn" id="ak-ds-close-sheet" title="返回聊天" aria-label="返回聊天">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
             </div>
+        </div>
+        <div class="ak-m-step-bar" role="tablist">
+            <button type="button" data-ds-mtab="export" class="is-active">📤 导出备份</button>
+            <button type="button" data-ds-mtab="import">📥 导入与回滚</button>
         </div>
         <div class="ak-studio-grid-2">
             <div class="ak-studio-pane">
@@ -278,22 +281,20 @@ export async function openDataSyncStudio() {
     });
 
     reloadBtn?.addEventListener('click', () => location.reload());
+    root.querySelector('#ak-ds-close-sheet')?.addEventListener('click', () => void closeActiveStudio(true));
+    root.querySelectorAll('[data-ds-mtab]').forEach((b) => {
+        b.addEventListener('click', () => {
+            mobileTab = b.dataset.dsMtab === 'import' ? 'import' : 'export';
+            root.dataset.mobileTab = mobileTab;
+            root.querySelectorAll('[data-ds-mtab]').forEach((x) => x.classList.toggle('is-active', x.dataset.dsMtab === mobileTab));
+        });
+    });
 
     void loadSummary();
 
-    const popup = new Popup(root, POPUP_TYPE.TEXT, '', {
-        wide: true,
-        wider: true,
-        large: true,
+    await presentStudio({
+        id: 'data-sync',
+        root,
         okButton: '关闭',
-        cancelButton: false,
-        allowHorizontalScrolling: false,
-        allowVerticalScrolling: false,
-        onClose: () => {
-            if (activeSyncPopup === popup) activeSyncPopup = null;
-        },
     });
-    popup.dlg?.classList?.add('ak-studio-dialog');
-    activeSyncPopup = popup;
-    await popup.show();
 }

@@ -1917,7 +1917,7 @@ body.ak-theme-on #chat {
         --ak-bottom-nav-h: 0px;
     }
 
-    /* 底部原生 6 槽导航栏（角色 / 世界书 / 反代 / 助手 / 小红车 / 更多） */
+    /* 底部原生 5 槽精简导航栏（角色 / 世界书 / 预设 / 反代 / 更多） */
     body.ak-theme-on #ak-left-rail {
         top: auto !important;
         left: 0 !important;
@@ -1932,7 +1932,7 @@ body.ak-theme-on #chat {
         gap: 0 !important;
         border-right: none !important;
         border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
-        background: rgba(11, 13, 18, 0.94) !important;
+        background: rgba(11, 13, 18, 0.96) !important;
         overflow: hidden !important;
     }
 
@@ -1940,13 +1940,15 @@ body.ak-theme-on #chat {
         display: none !important;
     }
 
-    /* 手机底栏精简：隐藏品牌块、分隔线与次要桌面快捷项（次要项可通过顶部与“更多”进入） */
+    /* 手机底栏严格保留 5 个高频主槽（角色 / 世界书 / 预设 / 反代 / 更多），其余统一归入「更多」 */
     body.ak-theme-on #ak-left-rail .ak-rail-brand,
     body.ak-theme-on #ak-left-rail .ak-rail-divider,
     body.ak-theme-on #ak-left-rail .ak-rail-spacer,
     body.ak-theme-on #ak-left-rail .ak-rail-btn[data-drawer="ai-config-button"],
     body.ak-theme-on #ak-left-rail #ak-rail-stitcher,
     body.ak-theme-on #ak-left-rail .ak-rail-btn[data-drawer="sys-settings-button"],
+    body.ak-theme-on #ak-left-rail #ak-rail-helper,
+    body.ak-theme-on #ak-left-rail #ak-rail-we,
     body.ak-theme-on #ak-left-rail #ak-rail-admire,
     body.ak-theme-on #ak-left-rail #ak-rail-theme-cycle {
         display: none !important;
@@ -3734,16 +3736,19 @@ body.ak-theme-on #chat .mes.ak-floor-jump-highlight {
 }
 
 @media (max-width: 860px) {
+    /* 手机端爬楼条收敛为极简单个楼层胶囊，不挡右侧正文，点击展开完整目录抽屉 */
     #ak-floor-dock {
-        right: 6px;
+        right: 8px;
         top: auto;
-        bottom: calc(var(--ak-bottom-nav-h, 54px) + 112px);
+        bottom: calc(var(--ak-bottom-nav-h, 54px) + 110px);
         transform: none;
-        padding: 4px 3px;
-        gap: 3px;
+        padding: 3px;
+        gap: 0;
+        opacity: 0.88;
     }
+    #ak-floor-dock .ak-floor-dock-btn,
     .ak-floor-ticks {
-        display: none;
+        display: none !important;
     }
     #ak-floor-drawer {
         left: 8px;
@@ -4385,23 +4390,235 @@ body.ak-theme-on #chat .mes.ak-floor-jump-highlight {
     flex-wrap: wrap;
 }
 
+/* 桌面端默认隐藏手机专属单屏步骤条与折叠按钮 */
+.ak-m-step-bar,
+.ak-m-only-btn,
+.ak-m-close-btn,
+.ak-m-only-row {
+    display: none;
+}
+
+/* 手机端原生页签停靠层（严丝合缝位于顶栏与底栏 5 槽之间，绝不遮挡底栏） */
+#ak-studio-sheet {
+    position: fixed;
+    top: calc(var(--ak-header-h, 44px) + env(safe-area-inset-top, 0px));
+    left: 0;
+    right: 0;
+    bottom: var(--ak-bottom-nav-h, 54px);
+    z-index: 3560;
+    background: var(--ak-drawer-bg, #101319);
+    border-top: 2px solid var(--ak-accent);
+    padding: 8px 8px 8px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+body.ak-studio-sheet-open #ak-floor-dock,
+body.ak-studio-sheet-open #ak-shortcut-bar {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
 @media (max-width: 860px) {
-    .ak-pm-layout {
-        grid-template-columns: minmax(0, 1fr);
-        overflow-y: auto;
-        align-content: start;
+    .ak-m-hide {
+        display: none !important;
     }
-    .ak-pm-sidebar {
-        min-height: 220px;
-        max-height: 40dvh;
+    .ak-m-only-btn,
+    .ak-m-close-btn {
+        display: inline-flex !important;
     }
-    .ak-pm-main {
-        min-height: 360px;
-        max-height: none;
+    .ak-m-only-row {
+        display: flex !important;
+        width: 100%;
+        gap: 6px;
+        flex-wrap: wrap;
+        padding-top: 4px;
+        border-top: 1px dashed var(--ak-border);
     }
-    .ak-pm-sampling-bar {
-        gap: 7px 10px;
+
+    /* 手机端顶部工具条极简压缩：单行清爽不占半屏 */
+    #ak-studio-sheet .ak-studio {
+        gap: 6px;
+    }
+    #ak-studio-sheet .ak-studio-top {
         padding: 6px 8px;
+        gap: 6px;
+        flex-wrap: nowrap;
+    }
+    #ak-studio-sheet .ak-studio-brand {
+        flex: 1 1 0%;
+        min-width: 0;
+        flex-wrap: nowrap;
+        gap: 6px;
+    }
+    #ak-studio-sheet .ak-studio-brand .ak-strip-badge {
+        display: none;
+    }
+    #ak-studio-sheet .ak-studio-brand strong {
+        font-size: 13.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #ak-studio-sheet .ak-studio-top-actions {
+        flex-shrink: 0;
+        flex-wrap: nowrap;
+        gap: 5px;
+    }
+
+    /* 手机端单屏钻取分段条（原生 App 风格） */
+    .ak-m-step-bar {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 4px;
+        padding: 3px;
+        background: rgba(0, 0, 0, 0.28);
+        border: 1px solid var(--ak-border);
+        border-radius: 5px;
+        flex-shrink: 0;
+    }
+    .ak-m-step-bar button {
+        height: 30px;
+        border: none;
+        border-radius: 3px;
+        background: transparent;
+        color: var(--ak-text-soft);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .ak-m-step-bar button.is-active {
+        background: var(--ak-accent);
+        color: #0d1015;
+        font-weight: 700;
+    }
+
+    /* 1) 世界书手机端：严格单屏展示当前步骤，把 90% 屏幕还给正文与书单 */
+    .ak-ws-v2 .ak-desktop-actions {
+        display: none !important;
+    }
+    .ak-ws-v2[data-mobile-step="books"] .ak-desktop-actions {
+        display: flex !important;
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+    .ak-ws-v2[data-mobile-step="books"] .ak-studio-top {
+        flex-wrap: wrap !important;
+    }
+    .ak-ws-v2 .ak-ws-layout {
+        display: flex !important;
+        flex-direction: column;
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow: hidden;
+    }
+    .ak-ws-v2 .ak-ws-books-pane,
+    .ak-ws-v2 .ak-ws-entries-pane,
+    .ak-ws-v2 .ak-ws-stage-pane {
+        display: none !important;
+        flex: 1 1 0% !important;
+        min-height: 0 !important;
+        max-height: none !important;
+    }
+    .ak-ws-v2[data-mobile-step="books"] .ak-ws-books-pane,
+    .ak-ws-v2[data-mobile-step="entries"] .ak-ws-entries-pane,
+    .ak-ws-v2[data-mobile-step="read"] .ak-ws-stage-pane {
+        display: flex !important;
+    }
+    .ak-ws-v2:not(.is-m-tools-open) .ak-m-collapsible-tool {
+        display: none !important;
+    }
+    .ak-ws-v2 .ak-ws-bind-strip {
+        padding: 5px 8px;
+        gap: 5px;
+    }
+    .ak-ws-v2 .ak-ws-stage-body {
+        padding: 10px 10px !important;
+    }
+    .ak-ws-v2 .ak-ws-reader-title {
+        font-size: 16.5px;
+    }
+    .ak-ws-v2 .ak-ws-reader-prose {
+        font-size: 14.8px;
+        line-height: 1.78;
+        padding: 11px 12px;
+    }
+
+    /* 2) 模块化预设手机端：默认折叠采样栏，两步单屏钻取（1.功能大模块 -> 2.模块配置） */
+    .ak-pm-studio .ak-studio-brand {
+        display: none !important;
+    }
+    .ak-pm-studio .ak-studio-top-actions {
+        width: 100%;
+    }
+    .ak-pm-studio #ak-pm-preset-select {
+        flex: 1 1 0% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+    .ak-pm-studio .ak-pm-sampling-bar {
+        display: none;
+        gap: 7px 10px;
+        padding: 7px 9px;
+    }
+    .ak-pm-studio.is-m-sampling-open .ak-pm-sampling-bar {
+        display: flex;
+    }
+    .ak-pm-studio .ak-pm-layout {
+        display: flex !important;
+        flex-direction: column;
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow: hidden;
+    }
+    .ak-pm-studio .ak-pm-sidebar,
+    .ak-pm-studio .ak-pm-main {
+        display: none !important;
+        flex: 1 1 0% !important;
+        min-height: 0 !important;
+        max-height: none !important;
+    }
+    .ak-pm-studio[data-mobile-step="list"] .ak-pm-sidebar,
+    .ak-pm-studio[data-mobile-step="detail"] .ak-pm-main {
+        display: flex !important;
+    }
+    .ak-pm-studio .ak-pm-main-body {
+        padding: 9px 10px !important;
+    }
+
+    /* 3) 双栏工坊手机端（对话管理 / 数据导入导出 / 自定义快捷栏）：顶部双 Tab 单屏切换 */
+    .ak-dual-pane-studio .ak-studio-grid-2 {
+        display: flex !important;
+        flex-direction: column;
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow: hidden;
+    }
+    .ak-dual-pane-studio .ak-studio-grid-2 > .ak-studio-pane {
+        display: none !important;
+        flex: 1 1 0% !important;
+        min-height: 0 !important;
+        max-height: none !important;
+    }
+    .ak-dual-pane-studio[data-mobile-tab="chars"] .ak-studio-grid-2 > .ak-studio-pane:first-child,
+    .ak-dual-pane-studio[data-mobile-tab="chats"] .ak-studio-grid-2 > .ak-studio-pane:last-child,
+    .ak-dual-pane-studio[data-mobile-tab="export"] .ak-studio-grid-2 > .ak-studio-pane:first-child,
+    .ak-dual-pane-studio[data-mobile-tab="import"] .ak-studio-grid-2 > .ak-studio-pane:last-child,
+    .ak-dual-pane-studio[data-mobile-tab="pinned"] .ak-studio-grid-2 > .ak-studio-pane:first-child,
+    .ak-dual-pane-studio[data-mobile-tab="avail"] .ak-studio-grid-2 > .ak-studio-pane:last-child {
+        display: flex !important;
+    }
+    .ak-dual-pane-studio .ak-studio-top {
+        flex-wrap: wrap !important;
+    }
+
+    /* 手机端顶栏进一步极简化：给角色名留足空间 */
+    body.ak-theme-on #ak-reader-bar #ak-bar-api-pill .ak-api-pill-text {
+        max-width: 58px;
     }
 }
 

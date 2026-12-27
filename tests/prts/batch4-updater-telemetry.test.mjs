@@ -9,11 +9,16 @@ import { zipSync, strToU8 } from 'fflate';
 
 import {
     applyZipUpdate,
+    buildCandidateUrls,
     classifyChangedFiles,
+    compareSemverTags,
     dependenciesChanged,
     isAllowedHotUpdatePath,
+    isValidZipBuffer,
     listBackups,
     normalizeZipEntryPath,
+    parseLatestAtomEntry,
+    parseLatestTagFromJsDelivr,
     rollbackUpdate,
     sanitizeMirrorPrefix,
 } from '../../plugins/prts-hot-updater/updater-core.mjs';
@@ -51,6 +56,27 @@ test('hot-updater whitelist protects user data, config, runtime, node_modules, a
     assert.equal(sanitizeMirrorPrefix('https://ghproxy.example.com'), 'https://ghproxy.example.com/');
     assert.throws(() => sanitizeMirrorPrefix('http://insecure.example.com'));
     assert.throws(() => sanitizeMirrorPrefix('https://127.0.0.1:8000'));
+
+    // Multi-channel fallback helpers for Android / China mobile networks
+    const mobileCands = buildCandidateUrls('https://github.com/a/b/archive/refs/tags/v2.4.0.zip', {
+        userMirror: 'https://custom.example.org',
+        preferMirrorsFirst: true,
+    });
+    assert.equal(mobileCands[0].label, '自定义镜像');
+    assert.equal(mobileCands[mobileCands.length - 1].label, 'GitHub 直连');
+    assert.ok(mobileCands.length >= 4);
+
+    assert.equal(compareSemverTags('v2.4.1', 'v2.4.0') > 0, true);
+    assert.equal(compareSemverTags('v2.10.0', 'v2.9.9') > 0, true);
+    assert.equal(parseLatestTagFromJsDelivr({ versions: [{ version: '2.3.2' }, { version: '2.4.0' }, { version: '2.3.1' }] }), 'v2.4.0');
+
+    const atomRel = parseLatestAtomEntry('<feed><entry><id>tag:github.com,2008:Repository/1/v2.4.0</id><link href="https://github.com/a/b/releases/tag/v2.4.0"/><title>PRTS v2.4.0</title><updated>2026-12-28T00:00:00Z</updated></entry></feed>');
+    assert.equal(atomRel?.tag, 'v2.4.0');
+    const atomCommit = parseLatestAtomEntry('<feed><entry><id>tag:github.com,2008:Grit::Commit/5f177c7abcdef</id><title>feat: test</title></entry></feed>');
+    assert.equal(atomCommit?.sha, '5f177c7');
+
+    assert.equal(isValidZipBuffer(new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...new Array(20).fill(0)])), true);
+    assert.equal(isValidZipBuffer(new TextEncoder().encode('<html>403 Forbidden</html>')), false);
 });
 
 test('applyZipUpdate updates whitelisted files, protects user data, blocks dependency changes, and rolls back cleanly', async () => {

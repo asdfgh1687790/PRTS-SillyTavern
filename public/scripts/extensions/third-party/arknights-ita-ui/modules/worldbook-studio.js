@@ -36,6 +36,8 @@ import {
     world_names,
 } from '../../../../world-info.js';
 import { toggleNativeDrawer } from './shell-controls.js';
+import { isMobileViewport } from './constants.js';
+import { closeActiveStudio, presentStudio } from './studio-host.js';
 import {
     estimateEntryTokens,
     filterAndSortWorldEntries,
@@ -105,18 +107,11 @@ function clearLegacyGlobalSelections() {
     return false;
 }
 
-let activeWorldStudioPopup = null;
-
 /**
  * Opens the reader-first PRTS Worldbook Studio split into Character Worldbooks & Standalone Worldbooks.
  * @param {string | null} [initialBookName]
  */
 export async function openWorldbookStudio(initialBookName = null) {
-    if (activeWorldStudioPopup) {
-        try { activeWorldStudioPopup.complete(null); } catch { /* ignore */ }
-        activeWorldStudioPopup = null;
-    }
-
     await updateWorldInfoList().catch(() => {});
 
     const getBooks = () => (Array.isArray(world_names) ? [...world_names] : []);
@@ -166,16 +161,19 @@ export async function openWorldbookStudio(initialBookName = null) {
     let checkedUids = new Set();
     let dirty = false;
     let viewMode = 'read'; // 'read' | 'book' | 'edit'
+    let mobileStep = selectedBook ? 'entries' : 'books'; // mobile single-pane drilldown: 'books' | 'entries' | 'read'
+    let mobileEntryToolsOpen = false;
 
     const root = document.createElement('div');
     root.className = 'ak-studio ak-ws-v2';
+    root.dataset.mobileStep = mobileStep;
     root.innerHTML = `
         <div class="ak-studio-top">
             <div class="ak-studio-brand">
                 <span class="ak-strip-badge">LOREBOOK</span>
                 <strong>世界书阅览与管理工坊</strong>
             </div>
-            <div class="ak-studio-top-actions">
+            <div class="ak-studio-top-actions ak-desktop-actions">
                 <button type="button" class="ak-strip-btn is-primary" id="ak-ws-import-book" title="一键导入 .json / .lorebook / 带嵌入世界书的 .png">
                     <i class="fa-solid fa-file-import"></i><span>导入世界书</span>
                 </button>
@@ -192,6 +190,14 @@ export async function openWorldbookStudio(initialBookName = null) {
                     <i class="fa-solid fa-sliders"></i><span>原版设置</span>
                 </button>
             </div>
+            <button type="button" class="ak-strip-btn ak-m-close-btn" id="ak-ws-close-sheet" title="返回聊天" aria-label="返回聊天">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <div class="ak-m-step-bar" id="ak-ws-m-steps" role="tablist">
+            <button type="button" data-ws-mstep="books">1. 选书</button>
+            <button type="button" data-ws-mstep="entries">2. 条目</button>
+            <button type="button" data-ws-mstep="read">3. 阅读</button>
         </div>
         <div class="ak-ws-legacy-banner" id="ak-ws-legacy-banner" style="display:none;">
             <span id="ak-ws-legacy-text"></span>
@@ -221,27 +227,32 @@ export async function openWorldbookStudio(initialBookName = null) {
             <div class="ak-studio-pane ak-ws-entries-pane">
                 <div class="ak-studio-pane-head">
                     <span id="ak-ws-entry-count">条目目录</span>
-                    <button type="button" class="ak-strip-btn is-primary" id="ak-ws-new-entry">
-                        <i class="fa-solid fa-plus"></i><span>新建条目</span>
-                    </button>
+                    <div class="ak-studio-inline-actions">
+                        <button type="button" class="ak-strip-btn ak-m-only-btn" id="ak-ws-toggle-entry-tools" title="展开筛选与批量工具">
+                            <i class="fa-solid fa-filter"></i><span>筛选</span>
+                        </button>
+                        <button type="button" class="ak-strip-btn is-primary" id="ak-ws-new-entry">
+                            <i class="fa-solid fa-plus"></i><span>新建条目</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="ak-studio-pane-tools ak-ws-entry-tools">
                     <input id="ak-ws-entry-search" class="text_pole ak-studio-input" type="search" placeholder="搜标题 / 关键词 / 正文…" style="flex:1 1 120px;">
-                    <select id="ak-ws-entry-filter" class="text_pole ak-studio-select">
+                    <select id="ak-ws-entry-filter" class="text_pole ak-studio-select ak-m-collapsible-tool">
                         <option value="all">全部条目</option>
                         <option value="enabled">仅已启用</option>
                         <option value="disabled">仅已禁用</option>
                         <option value="constant">🔵 蓝灯常驻</option>
                         <option value="selective">🟢 关键词触发</option>
                     </select>
-                    <select id="ak-ws-entry-sort" class="text_pole ak-studio-select">
+                    <select id="ak-ws-entry-sort" class="text_pole ak-studio-select ak-m-collapsible-tool">
                         <option value="order">按插入顺序</option>
                         <option value="title">按标题</option>
                         <option value="length">按字数</option>
                         <option value="uid">按 UID</option>
                     </select>
                 </div>
-                <div class="ak-studio-batch-bar" id="ak-ws-batch-bar">
+                <div class="ak-studio-batch-bar ak-m-collapsible-tool" id="ak-ws-batch-bar">
                     <button type="button" class="ak-strip-btn" id="ak-ws-sel-all">全选</button>
                     <button type="button" class="ak-strip-btn" data-ws-batch="enable" disabled>启用</button>
                     <button type="button" class="ak-strip-btn" data-ws-batch="disable" disabled>禁用</button>
@@ -289,6 +300,14 @@ export async function openWorldbookStudio(initialBookName = null) {
             </div>
         </div>
     `;
+
+    const setMobileStep = (step) => {
+        mobileStep = ['books', 'entries', 'read'].includes(step) ? step : 'books';
+        root.dataset.mobileStep = mobileStep;
+        root.querySelectorAll('[data-ws-mstep]').forEach((b) => {
+            b.classList.toggle('is-active', b.dataset.wsMstep === mobileStep);
+        });
+    };
 
     const setDirty = (val) => {
         dirty = Boolean(val);
@@ -616,8 +635,9 @@ export async function openWorldbookStudio(initialBookName = null) {
                 }
             });
             row.addEventListener('click', () => {
-                if (selectedBook === name) return;
-                void selectBook(name);
+                const changed = selectedBook !== name;
+                if (isMobileViewport()) setMobileStep('entries');
+                if (changed) void selectBook(name);
             });
             frag.appendChild(row);
         }
@@ -703,6 +723,7 @@ export async function openWorldbookStudio(initialBookName = null) {
             });
             card.addEventListener('click', () => {
                 selectedUid = uid;
+                if (isMobileViewport()) setMobileStep('read');
                 if (viewMode === 'book') {
                     const anchor = root.querySelector(`.ak-ws-book-article[data-entry-uid="${uid}"]`);
                     if (anchor) {
@@ -1216,14 +1237,28 @@ export async function openWorldbookStudio(initialBookName = null) {
         });
     });
 
+    root.querySelectorAll('[data-ws-mstep]').forEach((b) => {
+        b.addEventListener('click', () => setMobileStep(b.dataset.wsMstep || 'books'));
+    });
+
+    root.querySelector('#ak-ws-close-sheet')?.addEventListener('click', () => {
+        void closeActiveStudio(true);
+    });
+
+    root.querySelector('#ak-ws-toggle-entry-tools')?.addEventListener('click', (ev) => {
+        mobileEntryToolsOpen = !mobileEntryToolsOpen;
+        root.classList.toggle('is-m-tools-open', mobileEntryToolsOpen);
+        ev.currentTarget?.classList?.toggle('is-active', mobileEntryToolsOpen);
+    });
+
     root.querySelector('#ak-ws-clear-legacy')?.addEventListener('click', () => {
         clearLegacyGlobalSelections();
         renderLegacyGlobalBanner();
         window.toastr?.success?.('已清空旧版全局世界书勾选，之后仅由角色世界书与当前对话挂载生效');
     });
 
-    root.querySelector('#ak-ws-open-native')?.addEventListener('click', () => {
-        activeWorldStudioPopup?.complete?.(null);
+    root.querySelector('#ak-ws-open-native')?.addEventListener('click', async () => {
+        await closeActiveStudio(true);
         setTimeout(() => toggleNativeDrawer('WI-SP-button'), 60);
     });
 
@@ -1259,6 +1294,7 @@ export async function openWorldbookStudio(initialBookName = null) {
         created.comment = '新建设定条目';
         selectedUid = created.uid;
         viewMode = 'edit';
+        if (isMobileViewport()) setMobileStep('read');
         await persistCurrentBook(true);
         renderEntryList();
         renderStage();
@@ -1382,6 +1418,7 @@ export async function openWorldbookStudio(initialBookName = null) {
         window.toastr?.success?.(`已批量处理 ${uids.length} 条条目`);
     });
 
+    setMobileStep(mobileStep);
     renderLegacyGlobalBanner();
     renderBookList();
     if (selectedBook) {
@@ -1391,25 +1428,15 @@ export async function openWorldbookStudio(initialBookName = null) {
         renderStage();
     }
 
-    const popup = new Popup(root, POPUP_TYPE.TEXT, '', {
-        wide: true,
-        wider: true,
-        large: true,
+    await presentStudio({
+        id: 'worldbook',
+        root,
         okButton: '保存并关闭',
-        cancelButton: false,
-        allowHorizontalScrolling: false,
-        allowVerticalScrolling: false,
         onClosing: async () => {
             if (dirty && selectedBook && currentData) {
                 await persistCurrentBook(true).catch(() => {});
             }
             return true;
         },
-        onClose: () => {
-            if (activeWorldStudioPopup === popup) activeWorldStudioPopup = null;
-        },
     });
-    popup.dlg?.classList?.add('ak-studio-dialog');
-    activeWorldStudioPopup = popup;
-    await popup.show();
 }

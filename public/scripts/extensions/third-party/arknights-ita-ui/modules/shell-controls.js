@@ -86,10 +86,15 @@ export function syncRailActiveStates() {
     document.querySelectorAll('#top-settings-holder .drawer-content.openDrawer').forEach(() => { anyOpen = true; });
     document.body.classList.toggle('ak-drawer-open', anyOpen);
 
+    const activeStudio = document.body.dataset.akActiveStudio || '';
+
     document.querySelectorAll('#ak-left-rail .ak-rail-btn[data-drawer]').forEach((btn) => {
         const content = document.getElementById(btn.dataset.drawer)?.querySelector('.drawer-content');
         btn.classList.toggle('is-active', Boolean(content && content.classList.contains('openDrawer')));
     });
+
+    document.getElementById('ak-rail-worldbook')?.classList.toggle('is-active', activeStudio === 'worldbook');
+    document.getElementById('ak-rail-preset')?.classList.toggle('is-active', activeStudio === 'preset');
 
     document.getElementById('ak-rail-helper')?.classList.toggle(
         'is-active',

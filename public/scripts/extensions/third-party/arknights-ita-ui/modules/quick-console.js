@@ -54,17 +54,18 @@ function renderUpdaterCard() {
     const modeLabel = st.mode === 'git' ? 'Git 快进引擎' : '便携包白名单热更';
     const verLabel = st.currentCommit ? `${st.currentVersion} (${st.currentCommit})` : st.currentVersion;
     if (ck && ck.ok) {
+        const srcTag = ck.sourceLabel ? ` · ${ck.sourceLabel}` : '';
         if (ck.hasUpdate) {
             const kindHint = ck.changeKind === 'frontend-only'
                 ? '仅前端改动，更新后刷新秒生效'
                 : '含后端改动，更新后需一键重启';
-            statusEl.textContent = `发现新版 ${ck.latestVersion}（当前 ${verLabel}）· ${kindHint}`;
+            statusEl.textContent = `发现新版 ${ck.latestVersion}（当前 ${verLabel}）· ${kindHint}${srcTag}`;
             if (applyBtn) {
                 applyBtn.disabled = updaterState.busy;
                 applyBtn.textContent = updaterState.busy ? '更新中…' : `立即热更 ${ck.latestVersion}`;
             }
         } else {
-            statusEl.textContent = `已是最新 ${verLabel} · ${modeLabel}`;
+            statusEl.textContent = `已是最新 ${verLabel} · ${modeLabel}${srcTag}`;
             if (applyBtn) {
                 applyBtn.disabled = true;
                 applyBtn.textContent = '已是最新';

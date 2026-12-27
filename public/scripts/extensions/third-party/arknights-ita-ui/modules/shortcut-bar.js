@@ -6,9 +6,9 @@
  * - Supports add/remove, custom short labels, reordering, and clean hide/show toggle.
  */
 
-import { POPUP_TYPE, Popup } from '../../../../popup.js';
 import { closeAllDrawers, closePopovers } from './shell-controls.js';
 import { getSettings, saveSettings } from './settings.js';
+import { closeActiveStudio, presentStudio } from './studio-host.js';
 import {
     DEFAULT_CUSTOM_SHORTCUTS,
     makeShortcutKey,
@@ -286,38 +286,40 @@ export function renderCustomShortcutBar() {
     bar.appendChild(cfgBtn);
 }
 
-let activeShortcutPopup = null;
-
 /**
  * Opens the Custom Shortcut Bar configuration modal.
  */
 export async function openShortcutCustomizer() {
-    if (activeShortcutPopup) {
-        try { activeShortcutPopup.complete(null); } catch { /* ignore */ }
-        activeShortcutPopup = null;
-    }
-
     let draft = getActiveShortcutList();
     let filterSource = 'all'; // all | options | wand | prts
     let searchQuery = '';
+    let mobileTab = 'avail';
 
     const root = document.createElement('div');
-    root.className = 'ak-studio ak-sc-studio';
+    root.className = 'ak-studio ak-sc-studio ak-dual-pane-studio';
+    root.dataset.mobileTab = mobileTab;
     root.innerHTML = `
         <div class="ak-studio-top">
             <div class="ak-studio-brand">
                 <span class="ak-strip-badge">SHORTCUTS</span>
-                <strong>自定义输入栏快捷栏（三条杠 / 魔棒自由放出来）</strong>
+                <strong>自定义快捷栏</strong>
             </div>
             <div class="ak-studio-top-actions">
                 <label class="ak-ws-check" style="margin-right:4px;">
                     <input type="checkbox" id="ak-sc-show-bar">
-                    <span>在输入栏上方显示快捷栏</span>
+                    <span>显示快捷栏</span>
                 </label>
                 <button type="button" class="ak-strip-btn" id="ak-sc-reset-default" title="恢复为默认推荐快捷按钮">
                     <i class="fa-solid fa-rotate-left"></i><span>恢复默认</span>
                 </button>
+                <button type="button" class="ak-strip-btn ak-m-close-btn" id="ak-sc-close-sheet" title="返回聊天" aria-label="返回聊天">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
             </div>
+        </div>
+        <div class="ak-m-step-bar" role="tablist">
+            <button type="button" data-sc-mtab="pinned">已固定按钮</button>
+            <button type="button" data-sc-mtab="avail" class="is-active">+ 选三条杠/魔棒</button>
         </div>
         <div class="ak-studio-grid-2">
             <div class="ak-studio-pane">
@@ -514,24 +516,23 @@ export async function openShortcutCustomizer() {
         window.toastr?.success?.('已恢复默认推荐快捷栏');
     });
 
+    root.querySelector('#ak-sc-close-sheet')?.addEventListener('click', () => void closeActiveStudio(true));
+    root.querySelectorAll('[data-sc-mtab]').forEach((b) => {
+        b.addEventListener('click', () => {
+            mobileTab = b.dataset.scMtab === 'pinned' ? 'pinned' : 'avail';
+            root.dataset.mobileTab = mobileTab;
+            root.querySelectorAll('[data-sc-mtab]').forEach((x) => x.classList.toggle('is-active', x.dataset.scMtab === mobileTab));
+        });
+    });
+
     renderPinned();
     renderAvailable();
 
-    const popup = new Popup(root, POPUP_TYPE.TEXT, '', {
-        wide: true,
-        wider: true,
-        large: true,
+    await presentStudio({
+        id: 'shortcuts',
+        root,
         okButton: '完成',
-        cancelButton: false,
-        allowHorizontalScrolling: false,
-        allowVerticalScrolling: false,
-        onClose: () => {
-            if (activeShortcutPopup === popup) activeShortcutPopup = null;
-        },
     });
-    popup.dlg?.classList?.add('ak-studio-dialog');
-    activeShortcutPopup = popup;
-    await popup.show();
 }
 
 let wandObserverMounted = false;

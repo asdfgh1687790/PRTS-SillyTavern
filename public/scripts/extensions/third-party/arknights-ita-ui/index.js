@@ -50,6 +50,7 @@ import {
 } from './modules/page-simplifier.js';
 import { closeFloorDrawer, initFloorNavigator, scheduleFloorNavRefresh } from './modules/floor-navigator.js';
 import { initCustomShortcutBar, openShortcutCustomizer, renderCustomShortcutBar } from './modules/shortcut-bar.js';
+import { closeActiveStudio } from './modules/studio-host.js';
 
 // Install global error & console.error telemetry hooks as early as possible
 akInstallErrorLoggers();
@@ -273,6 +274,12 @@ function ensureMorePopover() {
     more = document.createElement('div');
     more.id = 'ak-more-popover';
     more.innerHTML = `
+        <button type="button" class="ak-more-item" id="ak-more-we-bg">
+            <i class="fa-solid fa-image"></i><span>自定义背景与小红车壁纸</span>
+        </button>
+        <button type="button" class="ak-more-item" id="ak-more-helper-dock">
+            <i class="fa-solid fa-wand-magic-sparkles"></i><span>酒馆助手拓展收纳台</span>
+        </button>
         <button type="button" class="ak-more-item" id="ak-more-chat-mgr">
             <i class="fa-solid fa-comments"></i><span>角色卡与对话测试管理台</span>
         </button>
@@ -330,7 +337,15 @@ function ensureMorePopover() {
         const btn = e.target instanceof Element ? e.target.closest('button') : null;
         if (!btn) return;
         closePopovers();
-        if (btn.id === 'ak-more-chat-mgr') {
+        if (btn.id === 'ak-more-we-bg') {
+            void closeActiveStudio(true);
+            closeAllDrawers();
+            openWePopover();
+        } else if (btn.id === 'ak-more-helper-dock') {
+            void closeActiveStudio(true);
+            closeAllDrawers();
+            openHelperPopover();
+        } else if (btn.id === 'ak-more-chat-mgr') {
             closeAllDrawers();
             void launchChatManagerStudio();
         } else if (btn.id === 'ak-more-wi-studio') {
@@ -343,15 +358,20 @@ function ensureMorePopover() {
             closeAllDrawers();
             void openShortcutCustomizer();
         } else if (btn.id === 'ak-more-stitcher') {
+            void closeActiveStudio(true);
             closeAllDrawers();
             if (window.PresetStitcher?.open) void window.PresetStitcher.open('wizard');
             else toggleNativeDrawer('ai-config-button');
         } else if (btn.id === 'ak-more-data-sync') {
             closeAllDrawers();
             void launchDataSyncStudio();
-        } else if (btn.dataset.moreDrawer) toggleNativeDrawer(btn.dataset.moreDrawer);
-        else if (btn.id === 'ak-more-ext-cfg') openExtensionPanel();
-        else if (btn.id === 'ak-more-export-logs') void akExportLogs();
+        } else if (btn.dataset.moreDrawer) {
+            void closeActiveStudio(true);
+            toggleNativeDrawer(btn.dataset.moreDrawer);
+        } else if (btn.id === 'ak-more-ext-cfg') {
+            void closeActiveStudio(true);
+            openExtensionPanel();
+        } else if (btn.id === 'ak-more-export-logs') void akExportLogs();
         else if (btn.id === 'ak-more-theme-cycle') {
             const order = ['ink-dark', 'slate-soft', 'paper-warm'];
             const cfg = getSettings();
@@ -462,6 +482,7 @@ function ensureDesktopShell() {
             if (!btn) return;
             if (btn.id === 'ak-rail-home') {
                 document.body.classList.remove('ak-admire-mode');
+                void closeActiveStudio(true);
                 closeAllDrawers();
                 closePopovers();
                 return;
@@ -482,21 +503,23 @@ function ensureDesktopShell() {
             }
             if (btn.dataset.drawer) {
                 document.body.classList.remove('ak-admire-mode');
+                void closeActiveStudio(true);
                 closePopovers();
                 toggleNativeDrawer(btn.dataset.drawer);
                 return;
             }
             if (btn.id === 'ak-rail-stitcher') {
                 document.body.classList.remove('ak-admire-mode');
+                void closeActiveStudio(true);
                 closePopovers();
                 closeAllDrawers();
                 if (window.PresetStitcher?.open) void window.PresetStitcher.open('wizard');
                 else toggleNativeDrawer('ai-config-button');
                 return;
             }
-            if (btn.id === 'ak-rail-proxy') { openProxyPopover(); return; }
-            if (btn.id === 'ak-rail-helper') { openHelperPopover(); return; }
-            if (btn.id === 'ak-rail-we') { openWePopover(); return; }
+            if (btn.id === 'ak-rail-proxy') { void closeActiveStudio(true); openProxyPopover(); return; }
+            if (btn.id === 'ak-rail-helper') { void closeActiveStudio(true); openHelperPopover(); return; }
+            if (btn.id === 'ak-rail-we') { void closeActiveStudio(true); openWePopover(); return; }
             if (btn.id === 'ak-rail-admire') {
                 const on = document.body.classList.toggle('ak-admire-mode');
                 btn.classList.toggle('is-active', on);
@@ -558,10 +581,10 @@ function ensureDesktopShell() {
         bar.addEventListener('click', (e) => {
             const target = e.target instanceof Element ? e.target.closest('button, #ak-bar-we-badge, #ak-bar-switcher-trigger') : null;
             if (!target) return;
-            if (target.id === 'ak-bar-switcher-trigger') { openQuickSwitcherPopover(); return; }
-            if (target.id === 'ak-btn-close-drawer') { closeAllDrawers(); closePopovers(); return; }
-            if (target.id === 'ak-bar-api-pill') { closePopovers(); toggleNativeDrawer('sys-settings-button'); return; }
-            if (target.id === 'ak-bar-we-badge') { openWePopover(); return; }
+            if (target.id === 'ak-bar-switcher-trigger') { void closeActiveStudio(true); openQuickSwitcherPopover(); return; }
+            if (target.id === 'ak-btn-close-drawer') { void closeActiveStudio(true); closeAllDrawers(); closePopovers(); return; }
+            if (target.id === 'ak-bar-api-pill') { void closeActiveStudio(true); closePopovers(); toggleNativeDrawer('sys-settings-button'); return; }
+            if (target.id === 'ak-bar-we-badge') { void closeActiveStudio(true); openWePopover(); return; }
             if (target.id === 'ak-btn-typography') {
                 const pop = ensureReaderPopover();
                 const wasOpen = pop.classList.contains('is-open');
@@ -592,6 +615,10 @@ function ensureDesktopShell() {
             const openDialog = document.querySelector('dialog.popup.ps-popup-dialog[open], dialog.popup[open]');
             if (openDialog) {
                 openDialog.querySelector('.popup-button-cancel, .popup-button-ok, .popup-button-close')?.click();
+                return true;
+            }
+            if (document.getElementById('ak-studio-sheet')) {
+                void closeActiveStudio(true);
                 return true;
             }
             const hadFloorDrawer = Boolean(document.getElementById('ak-floor-drawer')?.classList.contains('is-open'));
@@ -652,6 +679,10 @@ function ensureDesktopShell() {
                 if (document.body.classList.contains('ak-admire-mode')) {
                     document.body.classList.remove('ak-admire-mode');
                     document.getElementById('ak-rail-admire')?.classList.remove('is-active');
+                    return;
+                }
+                if (document.getElementById('ak-studio-sheet')) {
+                    void closeActiveStudio(true);
                     return;
                 }
                 closePopovers();

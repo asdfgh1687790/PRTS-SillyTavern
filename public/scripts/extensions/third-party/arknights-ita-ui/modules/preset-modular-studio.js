@@ -17,6 +17,8 @@ import {
     promptManager,
 } from '../../../../openai.js';
 import { toggleNativeDrawer } from './shell-controls.js';
+import { isMobileViewport } from './constants.js';
+import { closeActiveStudio, presentStudio } from './studio-host.js';
 import {
     applyModuleMasterToggle,
     applyRadioGroupSelection,
@@ -124,53 +126,59 @@ function triggerNativeControlUpdate(elId, value, isCheckbox = false) {
     }
 }
 
-let activePresetStudioPopup = null;
-
 export async function openPresetModularStudio() {
-    if (activePresetStudioPopup) {
-        try { activePresetStudioPopup.complete(null); } catch { /* ignore */ }
-        activePresetStudioPopup = null;
-    }
-
     let model = buildPresetModules(oai_settings);
     let selectedModId = model.modules.find((m) => !m.isSystem)?.id || model.modules[0]?.id || '';
     let searchQuery = '';
     let viewTab = 'modules'; // 'modules' | 'editor'
     let editingPromptId = null;
     let unsavedPresetChanges = false;
+    let mobileStep = 'list'; // mobile single-pane: 'list' | 'detail'
+    let mobileSamplingOpen = false;
 
     const root = document.createElement('div');
     root.className = 'ak-studio ak-pm-studio';
+    root.dataset.mobileStep = mobileStep;
     root.innerHTML = `
         <div class="ak-studio-top">
             <div class="ak-studio-brand">
                 <span class="ak-strip-badge">MODULAR PRESET</span>
-                <strong>模块化预设工作台</strong>
-                <span class="ak-studio-tag is-info" id="ak-pm-stats-tag">统计中…</span>
+                <strong>模块化预设</strong>
+                <span class="ak-studio-tag is-info ak-m-hide" id="ak-pm-stats-tag">统计中…</span>
             </div>
             <div class="ak-studio-top-actions">
-                <select id="ak-pm-preset-select" class="text_pole ak-studio-select" style="min-width:170px;max-width:240px;" title="切换当前对话预设"></select>
+                <select id="ak-pm-preset-select" class="text_pole ak-studio-select" style="min-width:140px;max-width:220px;" title="切换当前对话预设"></select>
                 <button type="button" class="ak-strip-btn is-primary" id="ak-pm-save-preset" title="将当前模块化修改写入当前预设文件">
                     <i class="fa-solid fa-floppy-disk"></i><span id="ak-pm-save-lbl">保存预设</span>
                 </button>
-                <button type="button" class="ak-strip-btn" id="ak-pm-save-as" title="另存为一个新的预设文件">
+                <button type="button" class="ak-strip-btn ak-m-hide" id="ak-pm-save-as" title="另存为一个新的预设文件">
                     <i class="fa-solid fa-file-circle-plus"></i><span>另存</span>
                 </button>
-                <button type="button" class="ak-strip-btn" id="ak-pm-import" title="导入预设 (.json)">
+                <button type="button" class="ak-strip-btn ak-m-hide" id="ak-pm-import" title="导入预设 (.json)">
                     <i class="fa-solid fa-file-import"></i><span>导入</span>
                 </button>
-                <button type="button" class="ak-strip-btn" id="ak-pm-export" title="导出当前预设 (.json)">
+                <button type="button" class="ak-strip-btn ak-m-hide" id="ak-pm-export" title="导出当前预设 (.json)">
                     <i class="fa-solid fa-file-export"></i><span>导出</span>
                 </button>
-                <button type="button" class="ak-strip-btn" id="ak-pm-stitcher" title="打开预设切片与缝合工坊（跨预设混搭换件）">
+                <button type="button" class="ak-strip-btn ak-m-hide" id="ak-pm-stitcher" title="打开预设切片与缝合工坊（跨预设混搭换件）">
                     <i class="fa-solid fa-scissors"></i><span>缝合工坊</span>
                 </button>
-                <button type="button" class="ak-strip-btn" id="ak-pm-open-native" title="临时打开 SillyTavern 原版预设抽屉">
+                <button type="button" class="ak-strip-btn ak-m-hide" id="ak-pm-open-native" title="临时打开 SillyTavern 原版预设抽屉">
                     <i class="fa-solid fa-sliders"></i><span>原版视图</span>
+                </button>
+                <button type="button" class="ak-strip-btn ak-m-only-btn" id="ak-pm-m-sampling-toggle" title="展开采样参数与更多操作">
+                    <i class="fa-solid fa-sliders"></i><span>参数</span>
+                </button>
+                <button type="button" class="ak-strip-btn ak-m-close-btn" id="ak-pm-close-sheet" title="返回聊天" aria-label="返回聊天">
+                    <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
         </div>
-        <div class="ak-pm-sampling-bar">
+        <div class="ak-m-step-bar" id="ak-pm-m-steps" role="tablist">
+            <button type="button" data-pm-mstep="list" class="is-active">1. 功能大模块</button>
+            <button type="button" data-pm-mstep="detail">2. 模块配置</button>
+        </div>
+        <div class="ak-pm-sampling-bar" id="ak-pm-sampling-bar">
             <label class="ak-pm-param">
                 <span>上下文</span>
                 <input id="ak-pm-ctx" class="text_pole ak-studio-input" type="number" min="1024" max="2000000" step="1024" style="width:92px;">
@@ -200,6 +208,13 @@ export async function openPresetModularStudio() {
             <label class="ak-ws-check">
                 <input id="ak-pm-thoughts" type="checkbox"><span>显示思考</span>
             </label>
+            <div class="ak-m-only-row">
+                <button type="button" class="ak-strip-btn" data-pm-proxy="ak-pm-save-as">另存</button>
+                <button type="button" class="ak-strip-btn" data-pm-proxy="ak-pm-import">导入</button>
+                <button type="button" class="ak-strip-btn" data-pm-proxy="ak-pm-export">导出</button>
+                <button type="button" class="ak-strip-btn" data-pm-proxy="ak-pm-stitcher">缝合工坊</button>
+                <button type="button" class="ak-strip-btn" data-pm-proxy="ak-pm-open-native">原版视图</button>
+            </div>
         </div>
         <div class="ak-pm-layout">
             <div class="ak-studio-pane ak-pm-sidebar">
@@ -231,6 +246,14 @@ export async function openPresetModularStudio() {
             </div>
         </div>
     `;
+
+    const setMobileStep = (step) => {
+        mobileStep = step === 'detail' ? 'detail' : 'list';
+        root.dataset.mobileStep = mobileStep;
+        root.querySelectorAll('[data-pm-mstep]').forEach((b) => {
+            b.classList.toggle('is-active', b.dataset.pmMstep === mobileStep);
+        });
+    };
 
     const markUnsaved = (flag = true) => {
         unsavedPresetChanges = Boolean(flag);
@@ -340,6 +363,7 @@ export async function openPresetModularStudio() {
             row.addEventListener('click', () => {
                 selectedModId = mod.id;
                 editingPromptId = mod.items[0]?.identifier || null;
+                if (isMobileViewport()) setMobileStep('detail');
                 renderModuleSidebar();
                 renderMainStage();
             });
@@ -775,13 +799,29 @@ export async function openPresetModularStudio() {
     root.querySelector('#ak-pm-export')?.addEventListener('click', () => {
         document.getElementById('export_oai_preset')?.click();
     });
-    root.querySelector('#ak-pm-stitcher')?.addEventListener('click', () => {
-        activePresetStudioPopup?.complete?.(null);
+    root.querySelector('#ak-pm-stitcher')?.addEventListener('click', async () => {
+        await closeActiveStudio(true);
         if (window.PresetStitcher?.open) void window.PresetStitcher.open('wizard');
     });
-    root.querySelector('#ak-pm-open-native')?.addEventListener('click', () => {
-        activePresetStudioPopup?.complete?.(null);
+    root.querySelector('#ak-pm-open-native')?.addEventListener('click', async () => {
+        await closeActiveStudio(true);
         setTimeout(() => toggleNativeDrawer('ai-config-button'), 60);
+    });
+    root.querySelector('#ak-pm-close-sheet')?.addEventListener('click', () => {
+        void closeActiveStudio(true);
+    });
+    root.querySelector('#ak-pm-m-sampling-toggle')?.addEventListener('click', (ev) => {
+        mobileSamplingOpen = !mobileSamplingOpen;
+        root.classList.toggle('is-m-sampling-open', mobileSamplingOpen);
+        ev.currentTarget?.classList?.toggle('is-active', mobileSamplingOpen);
+    });
+    root.querySelectorAll('[data-pm-mstep]').forEach((b) => {
+        b.addEventListener('click', () => setMobileStep(b.dataset.pmMstep || 'list'));
+    });
+    root.querySelectorAll('[data-pm-proxy]').forEach((b) => {
+        b.addEventListener('click', () => {
+            root.querySelector(`#${b.dataset.pmProxy}`)?.click();
+        });
     });
 
     root.querySelector('#ak-pm-new-entry')?.addEventListener('click', async () => {
@@ -811,6 +851,7 @@ export async function openPresetModularStudio() {
         if (targetMod) selectedModId = targetMod.id;
         editingPromptId = newId;
         viewTab = 'editor';
+        if (isMobileViewport()) setMobileStep('detail');
         syncTabButtons();
         renderModuleSidebar();
         renderMainStage();
@@ -860,21 +901,12 @@ export async function openPresetModularStudio() {
         markUnsaved(true);
     });
 
+    setMobileStep(mobileStep);
     refreshAll();
 
-    const popup = new Popup(root, POPUP_TYPE.TEXT, '', {
-        wide: true,
-        wider: true,
-        large: true,
+    await presentStudio({
+        id: 'preset',
+        root,
         okButton: '完成并关闭',
-        cancelButton: false,
-        allowHorizontalScrolling: false,
-        allowVerticalScrolling: false,
-        onClose: () => {
-            if (activePresetStudioPopup === popup) activePresetStudioPopup = null;
-        },
     });
-    popup.dlg?.classList?.add('ak-studio-dialog');
-    activePresetStudioPopup = popup;
-    await popup.show();
 }

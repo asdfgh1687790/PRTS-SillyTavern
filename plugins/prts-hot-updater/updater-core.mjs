@@ -10,6 +10,11 @@ export const REPO_OWNER = 'asdfgh1687790';
 export const REPO_NAME = 'PRTS-SillyTavern';
 export const HOT_RESTART_EXIT_CODE = 42;
 export const MAX_BACKUPS = 2;
+export const DEFAULT_GITHUB_MIRRORS = Object.freeze([
+    'https://gh-proxy.com/',
+    'https://ghproxy.net/',
+    'https://ghfast.top/',
+]);
 
 const ALLOWED_ROOT_FILES = new Set([
     'server.js',
@@ -129,6 +134,112 @@ export function sanitizeMirrorPrefix(mirrorPrefix) {
 export function buildMirrorUrl(rawUrl, mirrorPrefix = '') {
     const clean = mirrorPrefix ? sanitizeMirrorPrefix(mirrorPrefix) : '';
     return clean ? `${clean}${rawUrl}` : rawUrl;
+}
+
+/**
+ * Builds ordered fallback candidate URLs for downloading GitHub files/archives.
+ * Puts user mirror first when set; otherwise tries direct first on desktop and falls back to built-in mirrors
+ * (or prefers mirrors first when `preferMirrorsFirst` is true, e.g. when direct GitHub API failed).
+ */
+export function buildCandidateUrls(rawUrl, { userMirror = '', preferMirrorsFirst = false, mirrors = DEFAULT_GITHUB_MIRRORS } = {}) {
+    const list = [];
+    const seen = new Set();
+    const push = (url, label) => {
+        if (!url || seen.has(url)) return;
+        seen.add(url);
+        list.push({ url, label });
+    };
+
+    const cleanUser = userMirror ? sanitizeMirrorPrefix(userMirror) : '';
+    if (cleanUser) {
+        push(`${cleanUser}${rawUrl}`, '自定义镜像');
+    }
+
+    if (!preferMirrorsFirst) {
+        push(rawUrl, 'GitHub 直连');
+    }
+
+    for (const m of mirrors || []) {
+        try {
+            const cleanM = sanitizeMirrorPrefix(m);
+            if (!cleanM) continue;
+            const host = new URL(cleanM).hostname;
+            push(`${cleanM}${rawUrl}`, `镜像(${host})`);
+        } catch { /* skip invalid */ }
+    }
+
+    if (preferMirrorsFirst) {
+        push(rawUrl, 'GitHub 直连');
+    }
+
+    return list;
+}
+
+/**
+ * Compares two semver strings like `v2.4.0` vs `2.3.2`. Returns >0 if a > b, <0 if a < b, 0 if equal.
+ */
+export function compareSemverTags(a, b) {
+    const parse = (s) => {
+        const m = String(s || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+    };
+    const pa = parse(a);
+    const pb = parse(b);
+    if (!pa && !pb) return 0;
+    if (!pa) return -1;
+    if (!pb) return 1;
+    for (let i = 0; i < 3; i++) {
+        if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    }
+    return 0;
+}
+
+/**
+ * Extracts the latest `vX.Y.Z` tag from a jsDelivr `/v1/packages/gh/<owner>/<repo>` JSON response.
+ */
+export function parseLatestTagFromJsDelivr(payload) {
+    const versions = Array.isArray(payload?.versions) ? payload.versions : [];
+    const tags = versions
+        .map((v) => (typeof v === 'string' ? v : v?.version))
+        .filter((v) => typeof v === 'string' && /^v?\d+\.\d+\.\d+$/.test(v.trim()))
+        .map((v) => (v.trim().startsWith('v') ? v.trim() : `v${v.trim()}`));
+    if (tags.length === 0) return '';
+    tags.sort((a, b) => compareSemverTags(b, a));
+    return tags[0];
+}
+
+/**
+ * Extracts latest commit info `{ sha, title, updated }` from a GitHub Atom feed (`commits/main.atom` or `releases.atom`).
+ */
+export function parseLatestAtomEntry(xmlText) {
+    const text = String(xmlText || '');
+    const entryMatch = text.match(/<entry>([\s\S]*?)<\/entry>/i);
+    if (!entryMatch) return null;
+    const block = entryMatch[1];
+    const idMatch = block.match(/<id>([^<]+)<\/id>/i);
+    const titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const updatedMatch = block.match(/<updated>([^<]+)<\/updated>/i);
+    const linkMatch = block.match(/<link[^>]+href="([^"]+)"/i);
+
+    const rawId = idMatch?.[1] || '';
+    const commitMatch = rawId.match(/Commit\/([0-9a-f]{7,40})/i);
+    const tagMatch = linkMatch?.[1]?.match(/\/releases\/tag\/([^/?#"]+)/i)
+        || rawId.match(/Repository\/\d+\/(v\d+\.\d+\.\d+)/i);
+
+    return {
+        sha: commitMatch ? commitMatch[1].slice(0, 7) : null,
+        tag: tagMatch ? decodeURIComponent(tagMatch[1]) : null,
+        title: titleMatch ? titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim() : '',
+        updated: updatedMatch ? updatedMatch[1].trim() : null,
+    };
+}
+
+/**
+ * Verifies a downloaded buffer has a valid ZIP local file header (`PK\x03\x04` or `PK\x05\x06`).
+ */
+export function isValidZipBuffer(buf) {
+    if (!buf || buf.length < 22) return false;
+    return buf[0] === 0x50 && buf[1] === 0x4b && (buf[2] === 0x03 || buf[2] === 0x05) && (buf[3] === 0x04 || buf[3] === 0x06);
 }
 
 /**
