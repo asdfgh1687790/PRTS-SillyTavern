@@ -1,5 +1,67 @@
+import { getContext } from '../../../../extensions.js';
 import { getSettings, saveSettings, syncControls } from './settings.js';
 import { closeAllDrawers, toggleNativeDrawer } from './shell-controls.js';
+
+let chatCharMgrPromise = null;
+let worldStudioPromise = null;
+let dataSyncPromise = null;
+let presetStudioPromise = null;
+
+export async function launchChatManagerStudio(charIdx = null) {
+    if (!chatCharMgrPromise) chatCharMgrPromise = import('./chat-char-manager.js');
+    const mod = await chatCharMgrPromise;
+    return mod.openChatManagerStudio(charIdx);
+}
+
+export async function launchWorldbookStudio(bookName = null) {
+    if (!worldStudioPromise) worldStudioPromise = import('./worldbook-studio.js');
+    const mod = await worldStudioPromise;
+    return mod.openWorldbookStudio(bookName);
+}
+
+export async function launchDataSyncStudio() {
+    if (!dataSyncPromise) dataSyncPromise = import('./data-sync-studio.js');
+    const mod = await dataSyncPromise;
+    return mod.openDataSyncStudio();
+}
+
+export async function launchPresetModularStudio() {
+    if (!presetStudioPromise) presetStudioPromise = import('./preset-modular-studio.js');
+    const mod = await presetStudioPromise;
+    return mod.openPresetModularStudio();
+}
+
+async function runQuickImportCharacters() {
+    if (!chatCharMgrPromise) chatCharMgrPromise = import('./chat-char-manager.js');
+    const mod = await chatCharMgrPromise;
+    return mod.quickImportCharacters();
+}
+
+async function runQuickReplaceCurrentChar() {
+    const ctx = getContext();
+    const chid = ctx?.characterId !== undefined && ctx?.characterId !== null ? Number(ctx.characterId) : -1;
+    const ch = chid >= 0 ? ctx?.characters?.[chid] : null;
+    if (!ch?.avatar) {
+        window.toastr?.warning?.('请先打开一张角色卡');
+        return;
+    }
+    if (!chatCharMgrPromise) chatCharMgrPromise = import('./chat-char-manager.js');
+    const mod = await chatCharMgrPromise;
+    return mod.quickReplaceCharacter(ch.avatar);
+}
+
+async function runQuickDeleteCurrentChar() {
+    const ctx = getContext();
+    const chid = ctx?.characterId !== undefined && ctx?.characterId !== null ? Number(ctx.characterId) : -1;
+    const ch = chid >= 0 ? ctx?.characters?.[chid] : null;
+    if (!ch?.avatar) {
+        window.toastr?.warning?.('请先打开一张角色卡');
+        return;
+    }
+    if (!chatCharMgrPromise) chatCharMgrPromise = import('./chat-char-manager.js');
+    const mod = await chatCharMgrPromise;
+    return mod.quickDeleteCharacter(ch.avatar, ch.name, { deleteChats: true });
+}
 
 /**
  * Pure helper to classify direct children inside #openai_settings so core controls
@@ -138,8 +200,11 @@ function enhanceCharacterShelf(applyState) {
                 <button type="button" class="ak-strip-btn" data-ak-char-sort="az" title="按名称 A-Z 排序">名称</button>
             </div>
             <div class="ak-shelf-actions">
-                <button type="button" class="ak-strip-btn is-primary" id="ak-shelf-import" title="导入 PNG / JSON / CharX 角色卡">
+                <button type="button" class="ak-strip-btn is-primary" id="ak-shelf-import" title="支持多选一键导入 PNG / JSON / CharX 角色卡">
                     <i class="fa-solid fa-file-import"></i><span>导入卡</span>
+                </button>
+                <button type="button" class="ak-strip-btn" id="ak-shelf-chat-mgr" title="打开角色卡与对话测试管理台（一键批量清测试对话 / 覆盖更新角色卡 / 删除角色）">
+                    <i class="fa-solid fa-comments"></i><span>对话/卡管理</span>
                 </button>
                 <button type="button" class="ak-strip-btn" id="ak-shelf-create" title="新建一张空白角色卡">
                     <i class="fa-solid fa-user-plus"></i><span>新建</span>
@@ -176,7 +241,12 @@ function enhanceCharacterShelf(applyState) {
             return;
         }
         if (btn.id === 'ak-shelf-import') {
-            document.getElementById('character_import_button')?.click();
+            void runQuickImportCharacters();
+            return;
+        }
+        if (btn.id === 'ak-shelf-chat-mgr') {
+            closeAllDrawers();
+            void launchChatManagerStudio();
             return;
         }
         if (btn.id === 'ak-shelf-create') {
@@ -212,14 +282,38 @@ function enhanceCharacterShelf(applyState) {
                     onClick: () => document.getElementById('rm_button_characters')?.click(),
                 },
                 {
-                    label: '角色世界书',
-                    icon: 'fa-solid fa-globe',
-                    onClick: () => document.getElementById('world_button')?.click(),
+                    label: '管理此卡对话',
+                    icon: 'fa-solid fa-comments',
+                    title: '批量清理测试对话、新开测试档、改名与导出',
+                    onClick: () => {
+                        closeAllDrawers();
+                        const chid = getContext()?.characterId;
+                        void launchChatManagerStudio(chid ?? null);
+                    },
                 },
                 {
-                    label: '收藏 / 取消',
-                    icon: 'fa-solid fa-star',
-                    onClick: () => document.getElementById('favorite_button')?.click(),
+                    label: '覆盖更新此卡',
+                    icon: 'fa-solid fa-arrows-rotate',
+                    title: '选择新版角色卡文件原地覆盖更新，完整保留全部聊天存档',
+                    onClick: () => void runQuickReplaceCurrentChar(),
+                },
+                {
+                    label: '删除此卡',
+                    icon: 'fa-solid fa-trash-can',
+                    title: '一键删除当前角色卡',
+                    onClick: () => void runQuickDeleteCurrentChar(),
+                },
+                {
+                    label: '角色世界书',
+                    icon: 'fa-solid fa-globe',
+                    onClick: () => {
+                        closeAllDrawers();
+                        const ctx = getContext();
+                        const chid = ctx?.characterId !== undefined && ctx?.characterId !== null ? Number(ctx.characterId) : -1;
+                        const ch = chid >= 0 ? ctx?.characters?.[chid] : null;
+                        const bound = ch?.data?.extensions?.world || ch?.data?.character_book?.name || null;
+                        void launchWorldbookStudio(bound);
+                    },
                 },
                 makeSimplifyToggleDef(applyState),
             ],
@@ -268,9 +362,18 @@ function enhancePresetsDrawer(applyState) {
         title: '预设与核心参数',
         buttons: [
             {
+                label: '模块化预设工作台',
+                icon: 'fa-solid fa-cubes',
+                primary: true,
+                title: '把上百条繁杂预设条目合并成清晰的功能大模块与单选胶囊组',
+                onClick: () => {
+                    closeAllDrawers();
+                    void launchPresetModularStudio();
+                },
+            },
+            {
                 label: '打开缝合工坊',
                 icon: 'fa-solid fa-scissors',
-                primary: true,
                 title: '打开内置预设切片与缝合工坊（一键换文风/思维链/状态栏）',
                 onClick: () => {
                     closeAllDrawers();
@@ -362,9 +465,21 @@ function enhanceWorldInfoDrawer(applyState) {
         title: '世界书书架',
         buttons: [
             {
+                label: '打开独立世界书工坊',
+                icon: 'fa-solid fa-book-open',
+                primary: true,
+                title: '三栏极净独立界面：高效搜书、批量开关蓝/绿灯、大框编辑条目',
+                onClick: () => {
+                    closeAllDrawers();
+                    const curSel = document.getElementById('world_editor_select');
+                    const curName = curSel?.selectedOptions?.[0]?.textContent || null;
+                    const validName = curName && !curName.startsWith('---') ? curName : null;
+                    void launchWorldbookStudio(validName);
+                },
+            },
+            {
                 label: '导入世界书',
                 icon: 'fa-solid fa-file-import',
-                primary: true,
                 onClick: () => document.getElementById('world_import_button')?.click(),
             },
             {

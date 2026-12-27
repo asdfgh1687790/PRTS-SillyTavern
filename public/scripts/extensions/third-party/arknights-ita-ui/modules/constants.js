@@ -6,6 +6,7 @@ export const WE_API = '/api/plugins/wallpaper-engine-bridge';
 export const LOGGER_API = '/api/plugins/prts-error-logger';
 export const PROXY_API = '/api/plugins/prts-proxy-hub';
 export const UPDATER_API = '/api/plugins/prts-hot-updater';
+export const DATA_SYNC_API = '/api/plugins/prts-data-sync';
 export const SCHEMA_VERSION = 5;
 
 export const HIDE_KEYS = [
@@ -60,6 +61,8 @@ export const DEFAULT_SETTINGS = {
     showAvatars: true,
     simplifyPages: true,
     charShelfView: 'grid',
+    showShortcutBar: true,
+    customShortcuts: null,
     readingTheme: 'ink-dark',
     readingFont: 'system-serif',
     fontSize: 17,

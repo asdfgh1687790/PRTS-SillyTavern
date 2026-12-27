@@ -1,6 +1,7 @@
 import { getContext } from '../../../../extensions.js';
 import { getAuthHeadersJson } from './constants.js';
-import { closePopovers, toggleNativeDrawer } from './shell-controls.js';
+import { closeAllDrawers, closePopovers, toggleNativeDrawer } from './shell-controls.js';
+import { launchChatManagerStudio } from './page-simplifier.js';
 
 let qsSearchQuery = '';
 
@@ -91,7 +92,10 @@ export function ensureQuickSwitcherPopover() {
                 <div class="ak-qs-chip-grid" id="ak-qs-chars"></div>
             </div>
             <div>
-                <div class="ak-hp-group-label" id="ak-qs-chats-title">当前角色历史存档</div>
+                <div class="ak-hp-group-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <span id="ak-qs-chats-title">当前角色历史存档</span>
+                    <button type="button" class="ak-we-tool-btn" id="ak-qs-open-chat-mgr" style="padding:1px 7px;font-size:10.5px;" title="打开批量清理测试对话与角色卡管理台">管理 / 批量删</button>
+                </div>
                 <div class="ak-hp-list" id="ak-qs-chats"></div>
             </div>
         </div>
@@ -122,6 +126,11 @@ export function ensureQuickSwitcherPopover() {
         } else {
             toggleNativeDrawer('ai-config-button');
         }
+    });
+    qs.querySelector('#ak-qs-open-chat-mgr')?.addEventListener('click', () => {
+        closePopovers();
+        closeAllDrawers();
+        void launchChatManagerStudio(getContext()?.characterId ?? null);
     });
     return qs;
 }

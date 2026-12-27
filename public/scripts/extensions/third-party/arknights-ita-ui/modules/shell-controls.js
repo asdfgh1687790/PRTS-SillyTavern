@@ -1,6 +1,7 @@
 import { getContext } from '../../../../extensions.js';
 import { power_user } from '../../../../power-user.js';
 import { akRefreshLogStatus } from './error-logger.js';
+import { formatCompactCharCount } from './studio-helpers.js';
 
 let syncRailScheduled = false;
 let scrollTicking = false;
@@ -218,7 +219,14 @@ export function updateReaderHeader() {
     const charName = isRealChar ? ctx.name2 : (ctx?.groupId ? '群聊剧场' : 'PRTS-SillyTavern');
     const msgCount = Array.isArray(ctx?.chat) ? ctx.chat.length : 0;
     titleEl.textContent = charName;
-    metaEl.textContent = isRealChar && msgCount > 0 ? `CH.${String(msgCount).padStart(2, '0')} · ${msgCount} 层` : 'STANDBY';
+    const netChars = Number(metaEl.dataset.netChars || 0);
+    if (isRealChar && msgCount > 0) {
+        metaEl.textContent = netChars > 0
+            ? `${msgCount} 层 · 净 ${formatCompactCharCount(netChars)}`
+            : `CH.${String(msgCount).padStart(2, '0')} · ${msgCount} 层`;
+    } else {
+        metaEl.textContent = 'STANDBY';
+    }
     document.title = isRealChar ? `${charName} - PRTS-SillyTavern` : 'PRTS-SillyTavern';
     updateApiStatusPill();
     updateReaderProgress();

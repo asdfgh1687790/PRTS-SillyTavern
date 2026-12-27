@@ -4,6 +4,7 @@ import { akExportLogs } from './error-logger.js';
 import { getProxyHubState } from './proxy-hub.js';
 import { getSettings, saveSettings, syncControls, toggleLowFreqNativeExts } from './settings.js';
 import { closeAllDrawers, closePopovers, openExtensionPanel, toggleNativeDrawer } from './shell-controls.js';
+import { launchChatManagerStudio, launchDataSyncStudio, launchWorldbookStudio } from './page-simplifier.js';
 
 const updaterState = {
     status: null,
@@ -405,17 +406,17 @@ export function ensureQuickConsolePopover(applyState) {
             <div>
                 <div class="ak-hp-group-label">懒人高频直达</div>
                 <div class="ak-qc-quick-grid">
+                    <button type="button" class="ak-we-tool-btn ak-qc-quick-btn" id="ak-qc-open-chat-mgr">
+                        <i class="fa-solid fa-comments"></i><span>角色与对话管理</span>
+                    </button>
+                    <button type="button" class="ak-we-tool-btn ak-qc-quick-btn" id="ak-qc-open-wi-studio">
+                        <i class="fa-solid fa-book-open"></i><span>独立世界书工坊</span>
+                    </button>
                     <button type="button" class="ak-we-tool-btn ak-qc-quick-btn" id="ak-qc-open-stitcher">
                         <i class="fa-solid fa-scissors"></i><span>预设缝合工坊</span>
                     </button>
-                    <button type="button" class="ak-we-tool-btn ak-qc-quick-btn" id="ak-qc-open-api">
-                        <i class="fa-solid fa-plug"></i><span>模型 API 连接</span>
-                    </button>
-                    <button type="button" class="ak-we-tool-btn ak-qc-quick-btn" id="ak-qc-open-wi">
-                        <i class="fa-solid fa-book-atlas"></i><span>世界书管理</span>
-                    </button>
-                    <button type="button" class="ak-we-tool-btn ak-qc-quick-btn" id="ak-qc-open-lan">
-                        <i class="fa-solid fa-users"></i><span>局域网联机</span>
+                    <button type="button" class="ak-we-tool-btn ak-qc-quick-btn" id="ak-qc-open-data-sync">
+                        <i class="fa-solid fa-box-archive"></i><span>数据导入导出</span>
                     </button>
                 </div>
             </div>
@@ -484,6 +485,24 @@ export function ensureQuickConsolePopover(applyState) {
     qc.addEventListener('click', (e) => {
         const btn = e.target instanceof Element ? e.target.closest('button') : null;
         if (!btn) return;
+        if (btn.id === 'ak-qc-open-chat-mgr') {
+            closePopovers();
+            closeAllDrawers();
+            void launchChatManagerStudio();
+            return;
+        }
+        if (btn.id === 'ak-qc-open-wi-studio') {
+            closePopovers();
+            closeAllDrawers();
+            void launchWorldbookStudio();
+            return;
+        }
+        if (btn.id === 'ak-qc-open-data-sync') {
+            closePopovers();
+            closeAllDrawers();
+            void launchDataSyncStudio();
+            return;
+        }
         if (btn.id === 'ak-qc-open-stitcher') {
             closePopovers();
             closeAllDrawers();

@@ -40,7 +40,16 @@ import {
 import { openHelperPopover, renderHelperPopover } from './modules/helper-dock.js';
 import { openQuickSwitcherPopover } from './modules/quick-switcher.js';
 import { openQuickConsolePopover } from './modules/quick-console.js';
-import { applyPageSimplifierClasses, initPageSimplifiers } from './modules/page-simplifier.js';
+import {
+    applyPageSimplifierClasses,
+    initPageSimplifiers,
+    launchChatManagerStudio,
+    launchDataSyncStudio,
+    launchPresetModularStudio,
+    launchWorldbookStudio,
+} from './modules/page-simplifier.js';
+import { closeFloorDrawer, initFloorNavigator, scheduleFloorNavRefresh } from './modules/floor-navigator.js';
+import { initCustomShortcutBar, openShortcutCustomizer, renderCustomShortcutBar } from './modules/shortcut-bar.js';
 
 // Install global error & console.error telemetry hooks as early as possible
 akInstallErrorLoggers();
@@ -124,6 +133,7 @@ function applyState() {
 
     syncReaderPopoverState(cfg);
     applyPageSimplifierClasses(cfg);
+    renderCustomShortcutBar();
     applyWallpaperMedia();
     applyNativePerformanceTuning(cfg);
     updateReaderHeader();
@@ -263,8 +273,23 @@ function ensureMorePopover() {
     more = document.createElement('div');
     more.id = 'ak-more-popover';
     more.innerHTML = `
+        <button type="button" class="ak-more-item" id="ak-more-chat-mgr">
+            <i class="fa-solid fa-comments"></i><span>角色卡与对话测试管理台</span>
+        </button>
+        <button type="button" class="ak-more-item" id="ak-more-wi-studio">
+            <i class="fa-solid fa-book-open"></i><span>世界书阅览与管理工坊</span>
+        </button>
+        <button type="button" class="ak-more-item" id="ak-more-preset-modular">
+            <i class="fa-solid fa-cubes"></i><span>模块化预设工作台（大模块整合）</span>
+        </button>
+        <button type="button" class="ak-more-item" id="ak-more-shortcuts">
+            <i class="fa-solid fa-bolt"></i><span>自定义输入栏快捷栏（三条杠/魔棒）</span>
+        </button>
         <button type="button" class="ak-more-item" id="ak-more-stitcher">
             <i class="fa-solid fa-scissors"></i><span>预设切片与缝合工坊（一键换件）</span>
+        </button>
+        <button type="button" class="ak-more-item" id="ak-more-data-sync">
+            <i class="fa-solid fa-box-archive"></i><span>酒馆数据一键导入 / 导出 (.zip)</span>
         </button>
         <button type="button" class="ak-more-item" data-more-drawer="sys-settings-button">
             <i class="fa-solid fa-plug"></i><span>API 连接管理</span>
@@ -305,10 +330,25 @@ function ensureMorePopover() {
         const btn = e.target instanceof Element ? e.target.closest('button') : null;
         if (!btn) return;
         closePopovers();
-        if (btn.id === 'ak-more-stitcher') {
+        if (btn.id === 'ak-more-chat-mgr') {
+            closeAllDrawers();
+            void launchChatManagerStudio();
+        } else if (btn.id === 'ak-more-wi-studio') {
+            closeAllDrawers();
+            void launchWorldbookStudio();
+        } else if (btn.id === 'ak-more-preset-modular') {
+            closeAllDrawers();
+            void launchPresetModularStudio();
+        } else if (btn.id === 'ak-more-shortcuts') {
+            closeAllDrawers();
+            void openShortcutCustomizer();
+        } else if (btn.id === 'ak-more-stitcher') {
             closeAllDrawers();
             if (window.PresetStitcher?.open) void window.PresetStitcher.open('wizard');
             else toggleNativeDrawer('ai-config-button');
+        } else if (btn.id === 'ak-more-data-sync') {
+            closeAllDrawers();
+            void launchDataSyncStudio();
         } else if (btn.dataset.moreDrawer) toggleNativeDrawer(btn.dataset.moreDrawer);
         else if (btn.id === 'ak-more-ext-cfg') openExtensionPanel();
         else if (btn.id === 'ak-more-export-logs') void akExportLogs();
@@ -370,10 +410,10 @@ function ensureDesktopShell() {
                 <button type="button" class="ak-rail-btn" data-drawer="rightNavHolder" title="角色卡与会话列表">
                     <i class="fa-solid fa-address-card"></i><span>角色</span>
                 </button>
-                <button type="button" class="ak-rail-btn" data-drawer="WI-SP-button" title="世界书">
+                <button type="button" class="ak-rail-btn" id="ak-rail-worldbook" title="世界书阅览工坊（角色世界书 / 单独世界书）">
                     <i class="fa-solid fa-book-atlas"></i><span>世界书</span>
                 </button>
-                <button type="button" class="ak-rail-btn" data-drawer="ai-config-button" title="预设与采样参数">
+                <button type="button" class="ak-rail-btn" id="ak-rail-preset" title="模块化预设工作台（多条目合一、单选胶囊与核心参数）">
                     <i class="fa-solid fa-sliders"></i><span>预设</span>
                 </button>
                 <button type="button" class="ak-rail-btn" id="ak-rail-stitcher" title="预设切片与缝合工坊（一键换文风 / 思维链 / 状态栏）">
@@ -424,6 +464,20 @@ function ensureDesktopShell() {
                 document.body.classList.remove('ak-admire-mode');
                 closeAllDrawers();
                 closePopovers();
+                return;
+            }
+            if (btn.id === 'ak-rail-worldbook') {
+                document.body.classList.remove('ak-admire-mode');
+                closePopovers();
+                closeAllDrawers();
+                void launchWorldbookStudio();
+                return;
+            }
+            if (btn.id === 'ak-rail-preset') {
+                document.body.classList.remove('ak-admire-mode');
+                closePopovers();
+                closeAllDrawers();
+                void launchPresetModularStudio();
                 return;
             }
             if (btn.dataset.drawer) {
@@ -540,11 +594,13 @@ function ensureDesktopShell() {
                 openDialog.querySelector('.popup-button-cancel, .popup-button-ok, .popup-button-close')?.click();
                 return true;
             }
+            const hadFloorDrawer = Boolean(document.getElementById('ak-floor-drawer')?.classList.contains('is-open'));
+            if (hadFloorDrawer) closeFloorDrawer();
             const hadOpenPopover = Boolean(document.querySelector('#ak-we-popover.is-open, #ak-proxy-popover.is-open, #ak-helper-popover.is-open, #ak-reader-popover.is-open, #ak-more-popover.is-open, #ak-quick-switcher-popover.is-open, #ak-quick-console-popover.is-open'));
             const hadOpenDrawer = Boolean(document.querySelector('#top-settings-holder .drawer-content.openDrawer'));
             if (hadOpenPopover) closePopovers();
             if (hadOpenDrawer) closeAllDrawers();
-            return hadOpenPopover || hadOpenDrawer;
+            return hadFloorDrawer || hadOpenPopover || hadOpenDrawer;
         };
         window.__prtsOnResume = () => {
             const vid = document.getElementById('ak-full-bg-video');
@@ -671,6 +727,8 @@ jQuery(async () => {
 
         ensureDesktopShell();
         initPageSimplifiers(applyState, { openProxyPopover });
+        initFloorNavigator();
+        initCustomShortcutBar();
         applyState();
         optimizeImageDecoding(document);
 
@@ -694,6 +752,7 @@ jQuery(async () => {
                 chatUpdateTimer = setTimeout(() => {
                     updateReaderHeader();
                     renderHelperPopover();
+                    scheduleFloorNavRefresh(40);
                     optimizeImageDecoding(document.getElementById('chat') || document);
                 }, 160);
             };
