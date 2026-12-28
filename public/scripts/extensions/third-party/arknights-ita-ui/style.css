@@ -1173,24 +1173,125 @@ body.ak-theme-on[data-ak-reading="paper-warm"] .ak-bar-pill {
     color: var(--ak-text-heading);
 }
 
-/* 左侧“更多”低频项浮窗 */
+/* 左侧“更多”低频项浮窗（支持独立滚动与分组标签，防止矮屏与手机端截断） */
 #ak-more-popover {
     display: none;
     position: fixed;
     left: calc(var(--ak-rail-w, 62px) + 8px);
     bottom: 12px;
-    width: 210px;
+    width: 244px;
+    max-height: calc(100dvh - var(--ak-header-h, 44px) - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     background: rgba(14, 17, 23, 0.96);
     border: 1px solid rgba(255, 255, 255, 0.2);
     border-left: 3px solid var(--ak-accent);
     padding: 6px;
     z-index: 3760;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
 }
 
 #ak-more-popover.is-open {
     display: flex;
+}
+
+.ak-more-group-lbl {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--ak-text-muted, #8e96a4);
+    padding: 6px 8px 3px;
+    margin-top: 3px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    user-select: none;
+}
+
+.ak-more-group-lbl:first-child {
+    margin-top: 0;
+    padding-top: 3px;
+    border-top: none;
+}
+
+/* 临时切回原版 SillyTavern 时显示的「一键切回 PRTS 界面」悬浮胶囊（锚定顶部右侧，避免原版 html translateZ(0) 0高度导致 bottom 飞出屏外） */
+#ak-return-prts-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    position: fixed;
+    right: 12px;
+    top: calc(var(--topBarBlockSize, 46px) + env(safe-area-inset-top, 0px) + 8px);
+    z-index: 3800;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(66, 214, 164, 0.78);
+    background: rgba(14, 18, 24, 0.92);
+    color: #e9fff7;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+#ak-return-prts-pill i {
+    color: #42d6a4;
+}
+
+#ak-return-prts-pill:hover {
+    background: #42d6a4;
+    color: #0d1015;
+}
+
+#ak-return-prts-pill:hover i {
+    color: #0d1015;
+}
+
+body.ak-theme-on #ak-return-prts-pill {
+    display: none !important;
+}
+
+/* 赏图模式右下角轻薄「退出赏图」按钮（手机端免快捷键一键退出） */
+#ak-admire-exit-btn {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    position: fixed;
+    right: 16px;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    z-index: 3800;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--ak-accent, #42d6a4);
+    background: rgba(12, 16, 22, 0.76);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+body.ak-theme-on.ak-admire-mode #ak-admire-exit-btn {
+    display: inline-flex;
+}
+
+@media (max-width: 860px) {
+    body.ak-theme-on.ak-admire-mode #ak-admire-exit-btn {
+        bottom: calc(var(--ak-bottom-nav-h, 54px) + 14px);
+    }
+}
+
+/* 切回原版 SillyTavern 时彻底隐藏 PRTS 专属注入条与徽章，保证原版界面 100% 干净 */
+body:not(.ak-theme-on) #ak-shortcut-bar,
+body:not(.ak-theme-on) .ak-page-strip,
+body:not(.ak-theme-on) .ak-shelf-bar,
+body:not(.ak-theme-on) .ak-ext-filter-row,
+body:not(.ak-theme-on) .ak-net-word-badge,
+body:not(.ak-theme-on) #ak-floor-dock,
+body:not(.ak-theme-on) #ak-floor-drawer,
+body:not(.ak-theme-on) #ak-studio-sheet {
+    display: none !important;
 }
 
 .ak-more-item {
@@ -2449,6 +2550,8 @@ body.ak-hide-wand_attach #attach_file_wand_container { display: none !important;
         left: 8px !important;
         right: 8px !important;
         width: auto !important;
+        top: calc(var(--ak-header-h, 44px) + env(safe-area-inset-top, 0px) + 6px) !important;
+        max-height: calc(100dvh - var(--ak-header-h, 44px) - env(safe-area-inset-top, 0px) - var(--ak-bottom-nav-h, 54px) - 14px) !important;
     }
     #ak-bar-api-pill .ak-api-pill-text {
         max-width: 88px;

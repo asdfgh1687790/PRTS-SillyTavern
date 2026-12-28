@@ -274,6 +274,7 @@ function ensureMorePopover() {
     more = document.createElement('div');
     more.id = 'ak-more-popover';
     more.innerHTML = `
+        <div class="ak-more-group-lbl">常用工坊与界面</div>
         <button type="button" class="ak-more-item" id="ak-more-we-bg">
             <i class="fa-solid fa-image"></i><span>自定义背景与小红车壁纸</span>
         </button>
@@ -298,20 +299,22 @@ function ensureMorePopover() {
         <button type="button" class="ak-more-item" id="ak-more-data-sync">
             <i class="fa-solid fa-box-archive"></i><span>酒馆数据一键导入 / 导出 (.zip)</span>
         </button>
-        <button type="button" class="ak-more-item" data-more-drawer="sys-settings-button">
-            <i class="fa-solid fa-plug"></i><span>API 连接管理</span>
-        </button>
-        <button type="button" class="ak-more-item" data-more-drawer="ai-config-button">
-            <i class="fa-solid fa-sliders"></i><span>预设与采样参数</span>
-        </button>
+        <div class="ak-more-group-lbl">阅读与快捷</div>
         <button type="button" class="ak-more-item" id="ak-more-theme-cycle">
             <i class="fa-solid fa-circle-half-stroke"></i><span>切换护眼纸面（炭墨/青灰/宣纸）</span>
         </button>
         <button type="button" class="ak-more-item" id="ak-more-admire">
-            <i class="fa-solid fa-image"></i><span>一键赏图（淡出阅读面板）</span>
+            <i class="fa-solid fa-eye"></i><span>一键赏图（淡出阅读面板）</span>
+        </button>
+        <div class="ak-more-group-lbl">原版酒馆与系统</div>
+        <button type="button" class="ak-more-item" data-more-drawer="sys-settings-button">
+            <i class="fa-solid fa-plug"></i><span>API 连接管理</span>
+        </button>
+        <button type="button" class="ak-more-item" data-more-drawer="ai-config-button">
+            <i class="fa-solid fa-sliders"></i><span>原版预设与采样参数</span>
         </button>
         <button type="button" class="ak-more-item" data-more-drawer="extensions-settings-button">
-            <i class="fa-solid fa-cubes"></i><span>全部扩展程序</span>
+            <i class="fa-solid fa-puzzle-piece"></i><span>全部扩展程序</span>
         </button>
         <button type="button" class="ak-more-item" data-more-drawer="persona-management-button">
             <i class="fa-solid fa-face-smile"></i><span>人设管理</span>
@@ -323,7 +326,7 @@ function ensureMorePopover() {
             <i class="fa-solid fa-font"></i><span>AI 回复格式化</span>
         </button>
         <button type="button" class="ak-more-item" id="ak-more-ext-cfg">
-            <i class="fa-solid fa-gear"></i><span>小红车与性能引擎设置</span>
+            <i class="fa-solid fa-gear"></i><span>PRTS 性能与外观引擎设置</span>
         </button>
         <button type="button" class="ak-more-item" id="ak-more-export-logs">
             <i class="fa-solid fa-file-export"></i><span>导出脱敏错误日志 (.zip)</span>
@@ -333,9 +336,13 @@ function ensureMorePopover() {
         </button>
     `;
     document.body.appendChild(more);
+    more.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    more.addEventListener('mousedown', (e) => e.stopPropagation());
     more.addEventListener('click', (e) => {
         const btn = e.target instanceof Element ? e.target.closest('button') : null;
         if (!btn) return;
+        // Stop propagation so opening a target popover (e.g. wallpaper / helper) is NOT immediately closed by document outside-click listener!
+        e.stopPropagation();
         closePopovers();
         if (btn.id === 'ak-more-we-bg') {
             void closeActiveStudio(true);
@@ -380,13 +387,20 @@ function ensureMorePopover() {
             syncControls();
             saveSettings();
         } else if (btn.id === 'ak-more-admire') {
+            void closeActiveStudio(true);
+            closeAllDrawers();
             const on = document.body.classList.toggle('ak-admire-mode');
             document.getElementById('ak-rail-admire')?.classList.toggle('is-active', on);
+            if (on) window.toastr?.info?.('已进入赏图模式，轻点屏幕或右下角「退出赏图」即可返回');
         } else if (btn.id === 'ak-more-toggle-orig') {
+            void closeActiveStudio(true);
+            closeAllDrawers();
+            document.body.classList.remove('ak-admire-mode');
             getSettings().themeEnabled = false;
             applyState();
             syncControls();
             saveSettings();
+            window.toastr?.info?.('已临时切回原版 SillyTavern，点右上角「切回 PRTS 界面」随时一键恢复');
         }
     });
     return more;
@@ -414,6 +428,39 @@ function ensureDesktopShell() {
         scrim.title = '点击空白返回阅读';
         scrim.addEventListener('click', () => { closeAllDrawers(); closePopovers(); });
         document.body.appendChild(scrim);
+    }
+
+    // 1.5. Floating 1-click return pill shown ONLY when user temporarily switched to vanilla SillyTavern
+    if (!document.getElementById('ak-return-prts-pill')) {
+        const retBtn = document.createElement('button');
+        retBtn.type = 'button';
+        retBtn.id = 'ak-return-prts-pill';
+        retBtn.title = '一键切回 PRTS-SillyTavern 界面';
+        retBtn.innerHTML = '<i class="fa-solid fa-rotate-right"></i><span>切回 PRTS 界面</span>';
+        retBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            getSettings().themeEnabled = true;
+            applyState();
+            syncControls();
+            saveSettings();
+            window.toastr?.success?.('已切回 PRTS-SillyTavern 界面');
+        });
+        document.body.appendChild(retBtn);
+    }
+
+    // 1.6. Floating 1-tap exit pill for Admire Wallpaper Mode (crucial on mobile without Alt+G / Esc)
+    if (!document.getElementById('ak-admire-exit-btn')) {
+        const exitAdmire = document.createElement('button');
+        exitAdmire.type = 'button';
+        exitAdmire.id = 'ak-admire-exit-btn';
+        exitAdmire.title = '退出赏图模式回到聊天 (Esc / Alt+G)';
+        exitAdmire.innerHTML = '<i class="fa-solid fa-eye-slash"></i><span>退出赏图</span>';
+        exitAdmire.addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.body.classList.remove('ak-admire-mode');
+            document.getElementById('ak-rail-admire')?.classList.remove('is-active');
+        });
+        document.body.appendChild(exitAdmire);
     }
 
     // 2. Left 62px vertical rail
@@ -650,6 +697,12 @@ function ensureDesktopShell() {
         document.addEventListener('click', (e) => {
             const el = e.target instanceof Element ? e.target : null;
             if (!el || !el.isConnected) return;
+            // In admire mode, tapping empty background/canvas exits cleanly on mobile & desktop
+            if (document.body.classList.contains('ak-admire-mode') && !el.closest('#ak-left-rail, #ak-reader-bar, #ak-more-popover, #ak-admire-exit-btn')) {
+                document.body.classList.remove('ak-admire-mode');
+                document.getElementById('ak-rail-admire')?.classList.remove('is-active');
+                return;
+            }
             let stateChanged = false;
             const closeIfOutside = (popId, keepSel, onClose) => {
                 const pop = document.getElementById(popId);
@@ -661,11 +714,11 @@ function ensureDesktopShell() {
             };
             closeIfOutside('ak-reader-popover', '#ak-reader-popover, #ak-btn-typography');
             closeIfOutside('ak-more-popover', '#ak-more-popover, #ak-rail-more');
-            closeIfOutside('ak-helper-popover', '#ak-helper-popover, #ak-rail-helper');
-            closeIfOutside('ak-proxy-popover', '#ak-proxy-popover, #ak-rail-proxy');
+            closeIfOutside('ak-helper-popover', '#ak-helper-popover, #ak-rail-helper, #ak-more-helper-dock');
+            closeIfOutside('ak-proxy-popover', '#ak-proxy-popover, #ak-rail-proxy, #ak-open-proxy-hub');
             closeIfOutside('ak-quick-switcher-popover', '#ak-quick-switcher-popover, #ak-bar-switcher-trigger');
             closeIfOutside('ak-quick-console-popover', '#ak-quick-console-popover, #ak-btn-open-cfg');
-            closeIfOutside('ak-we-popover', '#ak-we-popover, #ak-rail-we, #ak-bar-we-badge', (pop) => {
+            closeIfOutside('ak-we-popover', '#ak-we-popover, #ak-rail-we, #ak-bar-we-badge, #ak-more-we-bg, #ak-we-open-picker', (pop) => {
                 const grid = pop.querySelector('#ak-we-grid');
                 if (grid) grid.innerHTML = '';
             });

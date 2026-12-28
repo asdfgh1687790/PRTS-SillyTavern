@@ -8,6 +8,7 @@
 
 import { getContext } from '../../../../extensions.js';
 import { showMoreMessages } from '../../../../../script.js';
+import { copyTextWithFallback } from './constants.js';
 import {
     buildFloorOutline,
     computeSteppedFloorIndex,
@@ -87,36 +88,6 @@ export function updateRenderedMessageWordCounts() {
 }
 
 /**
- * Copies plain text to clipboard with execCommand fallback for non-HTTPS LAN / Android WebView.
- * @param {string} text
- * @returns {Promise<boolean>}
- */
-async function copyTextSafe(text) {
-    if (!text) return false;
-    try {
-        if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-            return true;
-        }
-    } catch { /* fallback below */ }
-    try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', 'readonly');
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        ta.style.pointerEvents = 'none';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        ta.remove();
-        return Boolean(ok);
-    } catch {
-        return false;
-    }
-}
-
-/**
  * Copies clean net body prose (without thinking / status bars / code blocks) of a given floor index.
  * @param {number} mesId
  */
@@ -134,7 +105,7 @@ export async function copyFloorNetBody(mesId) {
         window.toastr?.warning?.(`第 #${idx + 1} 楼剔除思考与状态栏后无正文内容可复制`);
         return false;
     }
-    const ok = await copyTextSafe(clean);
+    const ok = await copyTextWithFallback(clean);
     if (ok) {
         window.toastr?.success?.(`已复制第 #${idx + 1} 楼净正文（${clean.replace(/\s+/g, '').length} 字）`);
     } else {

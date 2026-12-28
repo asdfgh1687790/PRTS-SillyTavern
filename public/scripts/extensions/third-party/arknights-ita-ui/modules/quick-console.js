@@ -1,5 +1,5 @@
 import { extension_settings } from '../../../../extensions.js';
-import { LOGGER_API, LOW_FREQ_NATIVE_EXTS, UPDATER_API, getAuthHeadersJson } from './constants.js';
+import { LOGGER_API, LOW_FREQ_NATIVE_EXTS, UPDATER_API, copyTextWithFallback, getAuthHeadersJson } from './constants.js';
 import { akExportLogs } from './error-logger.js';
 import { getProxyHubState } from './proxy-hub.js';
 import { getSettings, saveSettings, syncControls, toggleLowFreqNativeExts } from './settings.js';
@@ -284,13 +284,14 @@ export async function refreshQuickDiagnostics() {
             `;
             row.querySelector('.ak-qc-diag-hint').textContent = it.hint || '运行异常';
             row.querySelector('.ak-qc-diag-raw').textContent = `[${it.time}] ${it.message}`;
-            row.querySelector('.ak-qc-copy-btn')?.addEventListener('click', () => {
+            row.querySelector('.ak-qc-copy-btn')?.addEventListener('click', async () => {
                 const txt = it.draft?.body || `[${it.time}] ${it.message}`;
-                navigator.clipboard?.writeText(txt).then(() => {
+                const ok = await copyTextWithFallback(txt);
+                if (ok) {
                     window.toastr?.success?.('已复制脱敏报错文本，可直接粘贴发给开发者（无需 GitHub 账号）');
-                }).catch(() => {
+                } else {
                     window.toastr?.info?.('复制失败，请点下方「导出脱敏日志包」');
-                });
+                }
             });
             row.querySelector('.ak-qc-submit-btn')?.addEventListener('click', async () => {
                 try {
@@ -552,10 +553,12 @@ export function ensureQuickConsolePopover(applyState) {
                 window.toastr?.info?.('当前未检测到局域网地址（请使用局域网启动脚本或在 config.yaml 开启 listen）');
                 return;
             }
-            navigator.clipboard?.writeText(url).then(() => {
-                window.toastr?.success?.(`已复制 ${url}（请在自家可信 Wi-Fi 下用手机浏览器打开）`);
-            }).catch(() => {
-                window.toastr?.info?.(`请手动复制：${url}`);
+            void copyTextWithFallback(url).then((ok) => {
+                if (ok) {
+                    window.toastr?.success?.(`已复制 ${url}（请在自家可信 Wi-Fi 下用手机浏览器打开）`);
+                } else {
+                    window.toastr?.info?.(`请手动复制：${url}`);
+                }
             });
             return;
         }

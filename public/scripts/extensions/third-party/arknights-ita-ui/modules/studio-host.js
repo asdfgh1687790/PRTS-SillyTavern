@@ -8,6 +8,7 @@
 
 import { POPUP_TYPE, Popup } from '../../../../popup.js';
 import { isMobileViewport } from './constants.js';
+import { closeFloorDrawer } from './floor-navigator.js';
 import { closeAllDrawers, closePopovers, scheduleSyncRailActiveStates } from './shell-controls.js';
 
 let activeStudioSession = null;
@@ -73,6 +74,7 @@ export async function presentStudio({
     }
 
     closePopovers();
+    closeFloorDrawer();
     closeAllDrawers();
 
     if (mobile) {

@@ -225,7 +225,8 @@ export function bindSettingsEvents(root, hooks) {
     bindRange('ak-bg-dim', 'ak-bg-dim-val', 'bgDim', (v) => `${v}%`);
 
     root.querySelector('#ak-we-sync-now')?.addEventListener('click', () => fetchWallpaperLibrary(true));
-    root.querySelector('#ak-we-open-picker')?.addEventListener('click', () => {
+    root.querySelector('#ak-we-open-picker')?.addEventListener('click', (e) => {
+        e.stopPropagation();
         closeAllDrawers();
         openWePopover();
     });
@@ -252,7 +253,8 @@ export function bindSettingsEvents(root, hooks) {
     root.querySelector('#ak-log-refresh')?.addEventListener('click', () => void akRefreshLogStatus());
     root.querySelector('#ak-sleep-native-exts')?.addEventListener('click', () => toggleLowFreqNativeExts(true));
     root.querySelector('#ak-wake-native-exts')?.addEventListener('click', () => toggleLowFreqNativeExts(false));
-    root.querySelector('#ak-open-proxy-hub')?.addEventListener('click', () => {
+    root.querySelector('#ak-open-proxy-hub')?.addEventListener('click', (e) => {
+        e.stopPropagation();
         closeAllDrawers();
         openProxyPopover();
     });

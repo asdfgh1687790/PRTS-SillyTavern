@@ -91,3 +91,36 @@ export function getAuthHeadersJson() {
     try { Object.assign(headers, getContext().getRequestHeaders?.() || {}); } catch { /* ignore */ }
     return headers;
 }
+
+/**
+ * Copies plain text to clipboard with execCommand fallback for non-HTTPS LAN URLs & Android WebView.
+ * @param {string} text
+ * @returns {Promise<boolean>}
+ */
+export async function copyTextWithFallback(text) {
+    const value = String(text ?? '');
+    if (!value) return false;
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(value);
+            return true;
+        }
+    } catch { /* fallback below */ }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.setAttribute('readonly', 'readonly');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '0';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return Boolean(ok);
+    } catch {
+        return false;
+    }
+}

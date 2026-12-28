@@ -166,6 +166,7 @@ export function closePopovers() {
     document.getElementById('ak-proxy-popover')?.classList.remove('is-open');
     document.getElementById('ak-quick-switcher-popover')?.classList.remove('is-open');
     document.getElementById('ak-quick-console-popover')?.classList.remove('is-open');
+    document.getElementById('ak-floor-drawer')?.classList.remove('is-open');
     const wePop = document.getElementById('ak-we-popover');
     if (wePop?.classList.contains('is-open')) {
         wePop.classList.remove('is-open');
