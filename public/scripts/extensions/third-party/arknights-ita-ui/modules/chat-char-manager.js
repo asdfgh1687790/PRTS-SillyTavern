@@ -22,6 +22,19 @@ import {
 import { getAuthHeadersJson, isMobileViewport } from './constants.js';
 import { closeActiveStudio, presentStudio } from './studio-host.js';
 import { getCharacterBoundWorldName, normalizeChatList, selectChatIdsForCleanup } from './studio-helpers.js';
+import {
+    GROUP_ALL_ID,
+    GROUP_UNGROUPED_ID,
+    computeGroupStats,
+    getGroupsForAvatar,
+    matchesActiveCharGroup,
+} from './char-groups-core.js';
+import {
+    getActiveCharGroupId,
+    getCharGroups,
+    openCharGroupManager,
+    openSingleCharGroupPicker,
+} from './char-groups.js';
 
 export { normalizeChatList, selectChatIdsForCleanup };
 
@@ -207,6 +220,7 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
         : (activeChid >= 0 && chars[activeChid] ? activeChid : (chars.length > 0 ? 0 : -1));
 
     let charSearch = '';
+    let groupFilter = getActiveCharGroupId();
     let chatSearch = '';
     let chatSort = 'recent'; // recent | oldest | longest | shortest
     let chats = [];
@@ -227,6 +241,9 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
             <div class="ak-studio-top-actions">
                 <button type="button" class="ak-strip-btn is-primary" id="ak-cm-import-char">
                     <i class="fa-solid fa-file-import"></i><span>导入角色卡</span>
+                </button>
+                <button type="button" class="ak-strip-btn" id="ak-cm-char-group" title="设置当前选中角色卡所属分组">
+                    <i class="fa-solid fa-folder-tree"></i><span>设分组</span>
                 </button>
                 <button type="button" class="ak-strip-btn" id="ak-cm-open-world" title="一键直达当前角色绑定的世界书（在独立世界书工坊打开）">
                     <i class="fa-solid fa-book-open"></i><span id="ak-cm-open-world-lbl">角色世界书</span>
@@ -250,9 +267,13 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
             <div class="ak-studio-pane">
                 <div class="ak-studio-pane-head">
                     <span id="ak-cm-char-count">角色卡列表</span>
+                    <button type="button" class="ak-strip-btn" id="ak-cm-manage-groups" title="打开角色卡分组管理台">
+                        <i class="fa-solid fa-folder-plus"></i><span>分组管理</span>
+                    </button>
                 </div>
-                <div class="ak-studio-pane-tools">
-                    <input id="ak-cm-char-search" class="text_pole ak-studio-input" type="search" placeholder="秒搜角色名…">
+                <div class="ak-studio-pane-tools ak-cm-chat-toolbar">
+                    <input id="ak-cm-char-search" class="text_pole ak-studio-input" type="search" placeholder="秒搜角色名…" style="flex:1 1 110px;">
+                    <select id="ak-cm-group-filter" class="text_pole ak-studio-select" title="按角色卡分组筛选"></select>
                 </div>
                 <div class="ak-studio-scroll" id="ak-cm-char-list"></div>
             </div>
@@ -311,12 +332,14 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
         const ch = getSelectedChar();
         const repBtn = root.querySelector('#ak-cm-replace-char');
         const delBtn = root.querySelector('#ak-cm-delete-char');
+        const grpBtn = root.querySelector('#ak-cm-char-group');
         const newChatBtn = root.querySelector('#ak-cm-new-chat');
         const importChatBtn = root.querySelector('#ak-cm-import-chat');
         const worldBtn = root.querySelector('#ak-cm-open-world');
         const worldLbl = root.querySelector('#ak-cm-open-world-lbl');
         if (repBtn) repBtn.disabled = !ch;
         if (delBtn) delBtn.disabled = !ch;
+        if (grpBtn) grpBtn.disabled = !ch;
         if (newChatBtn) newChatBtn.disabled = !ch;
         if (importChatBtn) importChatBtn.disabled = !ch;
         if (worldBtn) {
@@ -340,21 +363,52 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
         if (lbl) lbl.textContent = `批量删除 (${n})`;
     };
 
+    const renderGroupFilterSelect = () => {
+        const sel = root.querySelector('#ak-cm-group-filter');
+        if (!sel) return;
+        const stats = computeGroupStats(getCharGroups(), getCharsNow());
+        if (
+            groupFilter !== GROUP_ALL_ID
+            && groupFilter !== GROUP_UNGROUPED_ID
+            && !stats.groups.some((g) => g.id === groupFilter)
+        ) {
+            groupFilter = GROUP_ALL_ID;
+        }
+        sel.innerHTML = '';
+        const addOpt = (val, text) => {
+            const o = document.createElement('option');
+            o.value = val;
+            o.textContent = text;
+            if (val === groupFilter) o.selected = true;
+            sel.appendChild(o);
+        };
+        addOpt(GROUP_ALL_ID, `全部分组 (${stats.totalCount})`);
+        if (stats.groups.length > 0) {
+            addOpt(GROUP_UNGROUPED_ID, `未分组 (${stats.ungroupedCount})`);
+            for (const g of stats.groups) {
+                addOpt(g.id, `${g.name} (${g.count})`);
+            }
+        }
+    };
+
     const renderCharList = () => {
+        renderGroupFilterSelect();
         const host = root.querySelector('#ak-cm-char-list');
         const countEl = root.querySelector('#ak-cm-char-count');
         if (!host) return;
         const list = getCharsNow();
+        const groups = getCharGroups();
         const q = charSearch.trim().toLowerCase();
         const ranked = list
             .map((c, idx) => ({ c, idx, ts: Number(c?.date_last_chat || c?.date_added || 0) }))
             .filter((x) => x.c && x.c.name && (!q || String(x.c.name).toLowerCase().includes(q)))
+            .filter((x) => matchesActiveCharGroup(x.c?.avatar, groupFilter, groups))
             .sort((a, b) => b.ts - a.ts);
 
         if (countEl) countEl.textContent = `角色卡 (${ranked.length}/${list.length})`;
         host.innerHTML = '';
         if (ranked.length === 0) {
-            host.innerHTML = '<div class="ak-studio-empty">没有匹配的角色卡</div>';
+            host.innerHTML = '<div class="ak-studio-empty">当前分组或搜索条件下没有角色卡</div>';
             syncTopCharButtons();
             return;
         }
@@ -365,16 +419,32 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
             const row = document.createElement('div');
             row.className = `ak-studio-item ${idx === selectedChid ? 'is-selected' : ''}`;
             const thumb = c.avatar ? getThumbnailUrl('avatar', c.avatar) : '';
+            const myGroups = getGroupsForAvatar(groups, c.avatar);
             row.innerHTML = `
                 <img class="ak-cm-avatar" loading="lazy" decoding="async" src="${thumb}" alt="">
                 <div class="ak-studio-item-main">
                     <div class="ak-studio-item-title"></div>
                     <div class="ak-studio-item-sub"></div>
                 </div>
-                ${idx === liveChid ? '<span class="ak-studio-tag is-ok">当前</span>' : ''}
+                <div class="ak-studio-inline-actions ak-cm-row-tags"></div>
             `;
             row.querySelector('.ak-studio-item-title').textContent = c.name;
             row.querySelector('.ak-studio-item-sub').textContent = c.avatar || '';
+            const tagsBox = row.querySelector('.ak-cm-row-tags');
+            for (const g of myGroups.slice(0, 2)) {
+                const tag = document.createElement('span');
+                tag.className = 'ak-studio-tag';
+                tag.style.borderColor = g.color;
+                tag.style.color = g.color;
+                tag.textContent = g.name;
+                tagsBox.appendChild(tag);
+            }
+            if (idx === liveChid) {
+                const curTag = document.createElement('span');
+                curTag.className = 'ak-studio-tag is-ok';
+                curTag.textContent = '当前';
+                tagsBox.appendChild(curTag);
+            }
             row.addEventListener('click', () => {
                 const changed = selectedChid !== idx;
                 if (isMobileViewport()) setMobileTab('chats');
@@ -631,6 +701,20 @@ export async function openChatManagerStudio(preferredCharIdx = null) {
     root.querySelector('#ak-cm-char-search')?.addEventListener('input', (e) => {
         charSearch = e.target.value || '';
         renderCharList();
+    });
+    root.querySelector('#ak-cm-group-filter')?.addEventListener('change', (e) => {
+        groupFilter = e.target.value || GROUP_ALL_ID;
+        renderCharList();
+    });
+    root.querySelector('#ak-cm-char-group')?.addEventListener('click', async () => {
+        const ch = getSelectedChar();
+        if (!ch) return;
+        await openSingleCharGroupPicker(ch);
+        renderCharList();
+    });
+    root.querySelector('#ak-cm-manage-groups')?.addEventListener('click', async () => {
+        await closeActiveStudio(true);
+        void openCharGroupManager();
     });
     root.querySelector('#ak-cm-chat-search')?.addEventListener('input', (e) => {
         chatSearch = e.target.value || '';

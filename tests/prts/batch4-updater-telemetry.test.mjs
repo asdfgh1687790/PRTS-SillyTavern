@@ -64,10 +64,11 @@ test('hot-updater whitelist protects user data, config, runtime, node_modules, a
     });
     assert.equal(mobileCands[0].label, '自定义镜像');
     assert.equal(mobileCands[mobileCands.length - 1].label, 'GitHub 直连');
-    assert.ok(mobileCands.length >= 4);
+    assert.ok(mobileCands.length >= 3);
 
     assert.equal(compareSemverTags('v2.4.1', 'v2.4.0') > 0, true);
     assert.equal(compareSemverTags('v2.10.0', 'v2.9.9') > 0, true);
+    assert.equal(compareSemverTags('v2.4.2', 'v2.4.3') > 0, false);
     assert.equal(parseLatestTagFromJsDelivr({ versions: [{ version: '2.3.2' }, { version: '2.4.0' }, { version: '2.3.1' }] }), 'v2.4.0');
 
     const atomRel = parseLatestAtomEntry('<feed><entry><id>tag:github.com,2008:Repository/1/v2.4.0</id><link href="https://github.com/a/b/releases/tag/v2.4.0"/><title>PRTS v2.4.0</title><updated>2026-12-28T00:00:00Z</updated></entry></feed>');

@@ -1,6 +1,7 @@
 import { getContext } from '../../../../extensions.js';
 import { getSettings, saveSettings, syncControls } from './settings.js';
 import { closeAllDrawers, toggleNativeDrawer } from './shell-controls.js';
+import { initCharGroupsFeature, openSingleCharGroupPicker } from './char-groups.js';
 
 let chatCharMgrPromise = null;
 let worldStudioPromise = null;
@@ -302,6 +303,13 @@ function enhanceCharacterShelf(applyState) {
                     icon: 'fa-solid fa-trash-can',
                     title: '一键删除当前角色卡',
                     onClick: () => void runQuickDeleteCurrentChar(),
+                },
+                {
+                    label: '设分组',
+                    icon: 'fa-solid fa-folder-tree',
+                    title: '为当前角色卡设置或切换自定义分组',
+                    dataset: { akCharGroupBtn: '1' },
+                    onClick: () => void openSingleCharGroupPicker(),
                 },
                 {
                     label: '角色世界书',
@@ -639,6 +647,7 @@ function enhanceOtherDrawers(applyState) {
  */
 export function initPageSimplifiers(applyState, hooks = {}) {
     enhanceCharacterShelf(applyState);
+    initCharGroupsFeature();
     enhancePresetsDrawer(applyState);
     enhanceApiDrawer(applyState, hooks);
     enhanceWorldInfoDrawer(applyState);

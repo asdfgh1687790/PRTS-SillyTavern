@@ -118,8 +118,23 @@ function triggerNativeControlUpdate(elId, value, isCheckbox = false) {
     if (!el) return;
     if (isCheckbox) {
         el.checked = Boolean(value);
+        // Dispatch both input & change: ST binds #stream_toggle to 'change' and #openai_show_thoughts to 'input'
+        el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
+        if (el.type === 'range' || el.type === 'number') {
+            const num = Number(value);
+            if (Number.isFinite(num)) {
+                const curMax = Number(el.max);
+                if (Number.isFinite(curMax) && curMax > 0 && num > curMax) {
+                    el.max = String(num);
+                }
+                const curMin = Number(el.min);
+                if (Number.isFinite(curMin) && num < curMin) {
+                    el.min = String(num);
+                }
+            }
+        }
         el.value = String(value);
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -875,31 +890,62 @@ export async function openPresetModularStudio() {
     // Core sampling bindings -> sync directly with native controls & oai_settings
     root.querySelector('#ak-pm-ctx')?.addEventListener('change', (e) => {
         const val = Math.max(1024, Number(e.target.value) || 32768);
+        if (val > 4095 && !oai_settings.max_context_unlocked) {
+            triggerNativeControlUpdate('oai_max_context_unlocked', true, true);
+        }
         triggerNativeControlUpdate('openai_max_context', val);
+        const counter = document.getElementById('openai_max_context_counter');
+        if (counter) counter.value = String(val);
+        oai_settings.openai_max_context = val;
         markUnsaved(true);
     });
     root.querySelector('#ak-pm-maxtok')?.addEventListener('change', (e) => {
         const val = Math.max(64, Number(e.target.value) || 2048);
         triggerNativeControlUpdate('openai_max_tokens', val);
+        oai_settings.openai_max_tokens = val;
         markUnsaved(true);
     });
     root.querySelector('#ak-pm-temp')?.addEventListener('change', (e) => {
         const val = Math.min(2, Math.max(0, Number(e.target.value) || 1));
         triggerNativeControlUpdate('temp_openai', val);
+        oai_settings.temp_openai = val;
         markUnsaved(true);
     });
     root.querySelector('#ak-pm-effort')?.addEventListener('change', (e) => {
         triggerNativeControlUpdate('openai_reasoning_effort', e.target.value);
+        oai_settings.reasoning_effort = String(e.target.value);
         markUnsaved(true);
     });
     root.querySelector('#ak-pm-stream')?.addEventListener('change', (e) => {
         triggerNativeControlUpdate('stream_toggle', e.target.checked, true);
+        oai_settings.stream_openai = Boolean(e.target.checked);
         markUnsaved(true);
     });
     root.querySelector('#ak-pm-thoughts')?.addEventListener('change', (e) => {
         triggerNativeControlUpdate('openai_show_thoughts', e.target.checked, true);
+        oai_settings.show_thoughts = Boolean(e.target.checked);
         markUnsaved(true);
     });
+
+    // Listen to native preset import/change events so importing a preset immediately refreshes the studio
+    const ctx = getContext();
+    const ev = ctx?.eventSource;
+    const types = ctx?.eventTypes;
+    const onExternalPresetChange = () => {
+        if (!root.isConnected) return;
+        markUnsaved(false);
+        editingPromptId = null;
+        refreshAll();
+    };
+    const boundEvents = [];
+    if (ev && types) {
+        for (const k of ['OAI_PRESET_CHANGED_AFTER', 'PRESET_CHANGED']) {
+            if (types[k]) {
+                ev.on(types[k], onExternalPresetChange);
+                boundEvents.push(types[k]);
+            }
+        }
+    }
 
     setMobileStep(mobileStep);
     refreshAll();
@@ -908,5 +954,12 @@ export async function openPresetModularStudio() {
         id: 'preset',
         root,
         okButton: '完成并关闭',
+        onClose: () => {
+            if (ev && typeof ev.removeListener === 'function') {
+                for (const evType of boundEvents) {
+                    try { ev.removeListener(evType, onExternalPresetChange); } catch { /* ignore */ }
+                }
+            }
+        },
     });
 }

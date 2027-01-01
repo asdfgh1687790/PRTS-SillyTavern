@@ -290,6 +290,63 @@ test('preset-modular-core: groups flat presets into big modules, collapses radio
     assert.equal(order.find((o) => o.identifier === 'reset1')?.enabled, true);
 });
 
+test('char-groups-core: create/rename/move/delete groups, multi-group membership, stats & filtering', async () => {
+    const core = await import(
+        pathToFileURL(path.join(REPO_ROOT, 'public/scripts/extensions/third-party/arknights-ita-ui/modules/char-groups-core.js')).href
+    );
+
+    const chars = [
+        { name: '夕', avatar: 'dusk.png' },
+        { name: '空弦', avatar: 'archetto.png' },
+        { name: '沙盒A', avatar: 'sandbox_a.png' },
+        { name: '路人', avatar: 'other.png' },
+    ];
+
+    let { groups, created: g1 } = core.createCharGroup([], { name: '明日方舟' });
+    ({ groups } = core.createCharGroup(groups, { name: '沙盒卡', color: '#f59e0b' }));
+    const g2 = groups[1];
+    assert.equal(groups.length, 2);
+
+    // Duplicate group name rejected case-insensitively
+    assert.throws(() => core.createCharGroup(groups, { name: '明日方舟' }));
+
+    // Assign members & support a card belonging to multiple groups + stale avatar tolerance
+    groups = core.setGroupMembers(groups, g1.id, ['dusk.png', 'archetto.png', 'deleted_old.png'], true);
+    groups = core.setGroupMembers(groups, g2.id, ['sandbox_a.png', 'dusk.png'], true);
+
+    const stats = core.computeGroupStats(groups, chars);
+    assert.equal(stats.totalCount, 4);
+    assert.equal(stats.ungroupedCount, 1); // other.png
+    assert.equal(stats.groups[0].count, 2); // ignores deleted_old.png
+    assert.equal(stats.groups[1].count, 2);
+
+    assert.equal(core.matchesActiveCharGroup('dusk.png', g1.id, groups), true);
+    assert.equal(core.matchesActiveCharGroup('dusk.png', g2.id, groups), true);
+    assert.equal(core.matchesActiveCharGroup('dusk.png', core.GROUP_UNGROUPED_ID, groups), false);
+    assert.equal(core.matchesActiveCharGroup('other.png', core.GROUP_UNGROUPED_ID, groups), true);
+    assert.equal(core.matchesActiveCharGroup('other.png', core.GROUP_ALL_ID, groups), true);
+
+    // Reorder, rename, setCharacterGroups & delete
+    groups = core.moveCharGroup(groups, g2.id, -1);
+    assert.equal(groups[0].id, g2.id);
+    groups = core.renameCharGroup(groups, g2.id, { name: 'RPG沙盒' });
+    assert.equal(groups[0].name, 'RPG沙盒');
+    groups = core.setCharacterGroups(groups, 'dusk.png', [g1.id]);
+    assert.deepEqual(core.getGroupsForAvatar(groups, 'dusk.png').map((g) => g.id), [g1.id]);
+
+    // Character rename migrates avatar reference across all groups; deletion purges cleanly
+    groups = core.renameAvatarInCharGroups(groups, 'dusk.png', 'dusk_renamed.png');
+    assert.deepEqual(core.getGroupsForAvatar(groups, 'dusk.png'), []);
+    assert.deepEqual(core.getGroupsForAvatar(groups, 'dusk_renamed.png').map((g) => g.id), [g1.id]);
+    groups = core.removeAvatarFromCharGroups(groups, 'dusk_renamed.png');
+    assert.deepEqual(core.getGroupsForAvatar(groups, 'dusk_renamed.png'), []);
+
+    groups = core.deleteCharGroup(groups, g1.id);
+    assert.equal(groups.length, 1);
+    // Deleted active group falls back cleanly to showing characters
+    assert.equal(core.matchesActiveCharGroup('other.png', g1.id, groups), true);
+});
+
 test('prts-data-sync: export zip, path traversal guard, secret protection, backup listing & rollback', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prts-datasync-'));
     const prevDataRoot = process.env.PRTS_DATA_ROOT;

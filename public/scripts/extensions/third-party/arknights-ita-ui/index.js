@@ -51,6 +51,7 @@ import {
 import { closeFloorDrawer, initFloorNavigator, scheduleFloorNavRefresh } from './modules/floor-navigator.js';
 import { initCustomShortcutBar, openShortcutCustomizer, renderCustomShortcutBar } from './modules/shortcut-bar.js';
 import { closeActiveStudio } from './modules/studio-host.js';
+import { openCharGroupManager, renderShelfGroupStrip, syncEntitiesFilter } from './modules/char-groups.js';
 
 // Install global error & console.error telemetry hooks as early as possible
 akInstallErrorLoggers();
@@ -135,6 +136,8 @@ function applyState() {
     syncReaderPopoverState(cfg);
     applyPageSimplifierClasses(cfg);
     renderCustomShortcutBar();
+    renderShelfGroupStrip();
+    syncEntitiesFilter();
     applyWallpaperMedia();
     applyNativePerformanceTuning(cfg);
     updateReaderHeader();
@@ -284,6 +287,9 @@ function ensureMorePopover() {
         <button type="button" class="ak-more-item" id="ak-more-chat-mgr">
             <i class="fa-solid fa-comments"></i><span>角色卡与对话测试管理台</span>
         </button>
+        <button type="button" class="ak-more-item" id="ak-more-char-groups">
+            <i class="fa-solid fa-folder-tree"></i><span>角色卡分组管理（批量归类）</span>
+        </button>
         <button type="button" class="ak-more-item" id="ak-more-wi-studio">
             <i class="fa-solid fa-book-open"></i><span>世界书阅览与管理工坊</span>
         </button>
@@ -355,6 +361,9 @@ function ensureMorePopover() {
         } else if (btn.id === 'ak-more-chat-mgr') {
             closeAllDrawers();
             void launchChatManagerStudio();
+        } else if (btn.id === 'ak-more-char-groups') {
+            closeAllDrawers();
+            void openCharGroupManager();
         } else if (btn.id === 'ak-more-wi-studio') {
             closeAllDrawers();
             void launchWorldbookStudio();

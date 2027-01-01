@@ -2723,6 +2723,15 @@ body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block {
     padding: 4px 2px 20px !important;
 }
 
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block > .hidden_block,
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block > .empty_block,
+body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block > .text_block {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    text-align: center !important;
+    padding: 10px 8px !important;
+}
+
 body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block > .character_select,
 body.ak-theme-on[data-ak-char-view="grid"] #rm_print_characters_block > .group_select {
     position: relative !important;
@@ -4501,7 +4510,7 @@ body.ak-theme-on #chat .mes.ak-floor-jump-highlight {
     display: none;
 }
 
-/* 手机端原生页签停靠层（严丝合缝位于顶栏与底栏 5 槽之间，绝不遮挡底栏） */
+/* 手机端原生页签停靠层（严丝合缝位于顶栏与底栏 5 槽之间，绝不遮挡底栏；即使横屏 >860px 仍保持关闭按钮可见） */
 #ak-studio-sheet {
     position: fixed;
     top: calc(var(--ak-header-h, 44px) + env(safe-area-inset-top, 0px));
@@ -4515,6 +4524,10 @@ body.ak-theme-on #chat .mes.ak-floor-jump-highlight {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+}
+
+#ak-studio-sheet .ak-m-close-btn {
+    display: inline-flex !important;
 }
 
 body.ak-studio-sheet-open #ak-floor-dock,
@@ -4709,6 +4722,8 @@ body.ak-studio-sheet-open #ak-shortcut-bar {
     }
     .ak-dual-pane-studio[data-mobile-tab="chars"] .ak-studio-grid-2 > .ak-studio-pane:first-child,
     .ak-dual-pane-studio[data-mobile-tab="chats"] .ak-studio-grid-2 > .ak-studio-pane:last-child,
+    .ak-dual-pane-studio[data-mobile-tab="groups"] .ak-studio-grid-2 > .ak-studio-pane:first-child,
+    .ak-dual-pane-studio[data-mobile-tab="members"] .ak-studio-grid-2 > .ak-studio-pane:last-child,
     .ak-dual-pane-studio[data-mobile-tab="export"] .ak-studio-grid-2 > .ak-studio-pane:first-child,
     .ak-dual-pane-studio[data-mobile-tab="import"] .ak-studio-grid-2 > .ak-studio-pane:last-child,
     .ak-dual-pane-studio[data-mobile-tab="pinned"] .ak-studio-grid-2 > .ak-studio-pane:first-child,
@@ -4723,6 +4738,151 @@ body.ak-studio-sheet-open #ak-shortcut-bar {
     body.ak-theme-on #ak-reader-bar #ak-bar-api-pill .ak-api-pill-text {
         max-width: 58px;
     }
+}
+
+/* ============================================================================
+   角色卡自定义分组条 + 分组管理台 + 单角色快选分组弹窗
+   ============================================================================ */
+.ak-shelf-group-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--ak-border);
+    min-width: 0;
+}
+
+.ak-shelf-group-scroll {
+    flex: 1 1 0%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.ak-shelf-group-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.ak-group-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--ak-border-strong);
+    background: rgba(var(--ak-sys-rgb, 14, 17, 22), 0.78);
+    color: var(--ak-text-soft);
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.ak-group-pill:hover {
+    border-color: var(--ak-accent);
+    color: var(--ak-text-heading);
+}
+
+.ak-group-pill.is-active {
+    background: var(--ak-accent);
+    border-color: var(--ak-accent);
+    color: #0d1015;
+    font-weight: 700;
+}
+
+.ak-group-pill.is-manage {
+    border-style: dashed;
+    color: var(--ak-text-heading);
+}
+
+.ak-group-pill .ak-group-cnt {
+    font-style: normal;
+    font-family: var(--ak-font-mono);
+    font-size: 10px;
+    opacity: 0.82;
+}
+
+.ak-group-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ak-grp-dot, var(--ak-accent));
+    flex-shrink: 0;
+}
+
+.ak-group-dot.is-lg {
+    width: 10px;
+    height: 10px;
+}
+
+.ak-group-pill.is-active .ak-group-dot {
+    box-shadow: 0 0 0 1.5px #0d1015;
+}
+
+.ak-cg-color-row {
+    align-items: center;
+    gap: 7px;
+}
+
+.ak-cg-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+}
+
+.ak-cg-swatch.is-active {
+    border-color: #ffffff;
+    transform: scale(1.12);
+}
+
+.ak-cg-char-row {
+    cursor: pointer;
+}
+
+.ak-cg-quick-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+    min-width: min(360px, 86vw);
+}
+
+.ak-cg-qp-head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13.5px;
+}
+
+.ak-cg-qp-create {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ak-cg-qp-create input {
+    flex: 1 1 0%;
+}
+
+.ak-cg-qp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 46dvh;
+    overflow-y: auto;
+}
+
+.ak-cg-qp-row.is-selected {
+    border-color: var(--ak-accent);
+    background: var(--ak-accent-tint);
 }
 
 

@@ -13,6 +13,7 @@ import {
     buildCandidateUrls,
     buildMirrorUrl,
     classifyChangedFiles,
+    compareSemverTags,
     dependenciesChanged,
     detectGitState,
     isValidZipBuffer,
@@ -278,7 +279,7 @@ async function checkRemoteUpdate(channel, mirrorPrefix) {
     }
 
     const hasUpdate = channel === 'stable'
-        ? Boolean(latestVersion && latestVersion !== currentVersion)
+        ? Boolean(latestVersion && compareSemverTags(latestVersion, currentVersion) > 0)
         : Boolean(latestCommit && latestCommit !== currentCommit);
 
     const changeInfo = classifyChangedFiles(changedFiles, { depsChanged: false });

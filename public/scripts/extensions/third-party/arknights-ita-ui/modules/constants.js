@@ -63,6 +63,8 @@ export const DEFAULT_SETTINGS = {
     charShelfView: 'grid',
     showShortcutBar: true,
     customShortcuts: null,
+    charGroups: [],
+    activeCharGroupId: 'all',
     readingTheme: 'ink-dark',
     readingFont: 'system-serif',
     fontSize: 17,

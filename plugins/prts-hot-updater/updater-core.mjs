@@ -13,7 +13,6 @@ export const MAX_BACKUPS = 2;
 export const DEFAULT_GITHUB_MIRRORS = Object.freeze([
     'https://gh-proxy.com/',
     'https://ghproxy.net/',
-    'https://ghfast.top/',
 ]);
 
 const ALLOWED_ROOT_FILES = new Set([

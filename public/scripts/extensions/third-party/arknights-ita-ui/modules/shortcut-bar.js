@@ -19,6 +19,7 @@ import {
 const PRTS_BUILTIN_SHORTCUTS = Object.freeze([
     { source: 'prts', targetId: 'prts_worldbook', label: '世界书', icon: 'fa-solid fa-book-open', desc: '打开阅读版角色/单独世界书工坊' },
     { source: 'prts', targetId: 'prts_preset_modular', label: '模块化预设', icon: 'fa-solid fa-cubes', desc: '打开模块化预设工作台' },
+    { source: 'prts', targetId: 'prts_char_groups', label: '角色分组', icon: 'fa-solid fa-folder-tree', desc: '打开角色卡分组管理台' },
     { source: 'prts', targetId: 'prts_chat_mgr', label: '对话管理', icon: 'fa-solid fa-comments', desc: '打开角色卡与对话测试管理台' },
     { source: 'prts', targetId: 'prts_floor_nav', label: '楼层目录', icon: 'fa-solid fa-list-ol', desc: '展开或收起对话楼层爬楼目录' },
     { source: 'prts', targetId: 'prts_data_sync', label: '数据备份', icon: 'fa-solid fa-box-archive', desc: '一键导入导出酒馆数据 (.zip)' },
@@ -184,6 +185,9 @@ async function triggerShortcut(item) {
         } else if (item.targetId === 'prts_preset_modular') {
             const mod = await import('./page-simplifier.js');
             void mod.launchPresetModularStudio();
+        } else if (item.targetId === 'prts_char_groups') {
+            const mod = await import('./char-groups.js');
+            void mod.openCharGroupManager();
         } else if (item.targetId === 'prts_chat_mgr') {
             const mod = await import('./page-simplifier.js');
             void mod.launchChatManagerStudio();

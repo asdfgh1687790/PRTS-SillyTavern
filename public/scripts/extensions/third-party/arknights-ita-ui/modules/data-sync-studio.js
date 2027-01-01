@@ -198,16 +198,76 @@ export async function openDataSyncStudio() {
 
     root.querySelector('#ak-ds-refresh')?.addEventListener('click', () => void loadSummary());
 
-    root.querySelector('#ak-ds-export-btn')?.addEventListener('click', () => {
+    root.querySelector('#ak-ds-export-btn')?.addEventListener('click', async () => {
         const checked = Array.from(root.querySelectorAll('input[data-ds-cat]:checked')).map((el) => el.dataset.dsCat);
         if (checked.length === 0) {
             window.toastr?.warning?.('请至少勾选一项要导出的数据');
             return;
         }
         const url = `${DATA_SYNC_API}/export?categories=${encodeURIComponent(checked.join(','))}&t=${Date.now()}`;
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const fileName = `PRTS-DataBackup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.zip`;
+
+        // On Android APK WebView, stream directly into MediaStore.Downloads via PrtsAndroidBridge
+        // to bypass OEM DownloadManager restrictions on 127.0.0.1 loopback URLs and keep RAM low.
+        const bridge = window.PrtsAndroidBridge;
+        if (bridge && typeof bridge.beginChunkedSave === 'function' && typeof bridge.appendChunkBase64 === 'function') {
+            const exportBtn = root.querySelector('#ak-ds-export-btn');
+            if (exportBtn) exportBtn.disabled = true;
+            window.toastr?.info?.('正在打包并流式写入手机下载目录，请稍候…');
+            let transferId = '';
+            try {
+                const res = await fetch(url, { cache: 'no-store' });
+                if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+                transferId = bridge.beginChunkedSave(fileName, 'application/zip');
+                if (!transferId) throw new Error('无法创建下载文件');
+                const reader = res.body.getReader();
+                const chunkLimit = 192 * 1024;
+                let stash = new Uint8Array(0);
+
+                const flushBytes = (bytes) => {
+                    let bin = '';
+                    const step = 32768;
+                    for (let i = 0; i < bytes.length; i += step) {
+                        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+                    }
+                    if (!bridge.appendChunkBase64(transferId, btoa(bin))) {
+                        throw new Error('写入下载分片失败');
+                    }
+                };
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    if (!value || value.length === 0) continue;
+                    const merged = new Uint8Array(stash.length + value.length);
+                    merged.set(stash, 0);
+                    merged.set(value, stash.length);
+                    let offset = 0;
+                    while (merged.length - offset >= chunkLimit) {
+                        flushBytes(merged.subarray(offset, offset + chunkLimit));
+                        offset += chunkLimit;
+                    }
+                    stash = merged.subarray(offset);
+                }
+                if (stash.length > 0) flushBytes(stash);
+                bridge.finishChunkedSave(transferId, fileName);
+                window.toastr?.success?.(`导出成功：已保存到手机下载目录 (${fileName})`);
+            } catch (err) {
+                if (transferId && typeof bridge.abortChunkedSave === 'function') {
+                    try { bridge.abortChunkedSave(transferId); } catch { /* ignore */ }
+                }
+                window.toastr?.error?.(`导出备份失败：${err?.message || err}`);
+            } finally {
+                if (exportBtn) exportBtn.disabled = false;
+            }
+            return;
+        }
+
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'PRTS-DataBackup.zip';
+        a.download = fileName;
         document.body.appendChild(a);
         a.click();
         a.remove();
